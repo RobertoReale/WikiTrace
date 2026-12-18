@@ -33,6 +33,54 @@ export function identifyPage(url: unknown, custom: readonly CustomSite[] = []): 
   }
 }
 
+/**
+ * The page a key names, as if an address of it had been visited: what a redirect's target gets
+ * when only its key is known. Null when no address gives the key back, for example a custom
+ * site that is no longer in `custom`.
+ */
+export function identifyKey(key: string, custom: readonly CustomSite[] = []): PageIdentity | null {
+  for (const url of addressesOfKey(key)) {
+    const identity = identifyPage(url, custom);
+    if (identity?.key === key) return identity;
+  }
+  return null;
+}
+
+// Addresses that may give `key` back; `identifyKey` keeps the first that does.
+function addressesOfKey(key: string): string[] {
+  const colon = key.indexOf(':');
+  const rest = key.slice(colon + 1);
+  const path = (host: string): string => {
+    const segments = rest === '' ? [] : rest.split('/');
+    const last = segments.at(-1);
+    // Entries and articles are addressed with a trailing slash, magazine articles end in `.html`.
+    const slash = last === undefined || last.endsWith('.html') ? '' : '/';
+    return `https://${host}/${segments.map((segment) => encodeURIComponent(segment)).join('/')}${slash}`;
+  };
+  switch (key.slice(0, colon)) {
+    case 'wiki': {
+      const second = rest.indexOf(':');
+      const base = `https://${rest.slice(0, second)}.wikipedia.org`;
+      const title = rest.slice(second + 1);
+      const addresses = [`${base}/wiki/${wikiUrlEncode(title)}`];
+      const action = /^(.*)\?action=([^?]*)$/.exec(title);
+      if (action) {
+        const [, page = '', name = ''] = action;
+        addresses.unshift(`${base}/w/index.php?title=${wikiUrlEncode(page)}&action=${encodeURIComponent(name)}`);
+      }
+      return addresses;
+    }
+    case 'treccani':
+      return [path('www.treccani.it')];
+    case 'ilpost':
+      return [path('www.ilpost.it')];
+    case 'web':
+      return [`https://${rest}`];
+    default:
+      return [];
+  }
+}
+
 function identify(text: string, custom: readonly CustomSite[]): PageIdentity | null {
   let url: URL;
   try {

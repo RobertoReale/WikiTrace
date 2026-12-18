@@ -47,9 +47,16 @@ export interface Visit {
   id?: number;
   /** The visited page's key. */
   page: string;
-  /** Milliseconds since 1970. */
+  /** Milliseconds since 1970: the earliest time this visit was reported at. */
   time: number;
-  /** The key of the page the visit came from, when known. */
+  /**
+   * The latest time this visit was reported at, when later than `time`. Reports less than 2 s
+   * apart are one visit (BRIEF.md section 5); keeping their span lets a later report join the
+   * visit exactly as it would have joined the reports themselves, so any order of imports gives
+   * the same archive.
+   */
+  until?: number;
+  /** The key of the page the visit came from, when known. It may name a page since removed, or a key since made an alias. */
   from?: string;
   how: VisitHow;
   source: VisitSource;

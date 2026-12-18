@@ -223,7 +223,8 @@ known and skipped.
 **Done when.** Unit tests include property tests, with a seeded random generator, that: the same
 batch twice changes nothing; any split or order of batches gives the same archive. On the
 `large` archive one visit is recorded within the budget of BRIEF.md section 12 in the end-to-end
-bench.
+bench. (`large` has about 29,000 visits; the bench repeats them years earlier to reach the
+budget's 100,000.)
 
 ## 6. PHASE 2 — Getting visits in
 
@@ -782,7 +783,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 0.3 Synthetic archives of any size
 - [x] 1.1 Canonical keys and the site registry
 - [x] 1.2 Database
-- [ ] 1.3 One way in: recordVisits
+- [x] 1.3 One way in: recordVisits
 - [ ] 2.1 Live tracking
 - [ ] 2.2 Dashboard shell
 - [ ] 2.3 Chrome history: the engine
