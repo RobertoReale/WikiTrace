@@ -161,6 +161,13 @@ the invented fixtures in `tests/fixtures/sites/`. It logs every request, can be 
 A new end-to-end test imports `test` and `expect` from `./harness` instead of
 `@playwright/test`.
 
+Tests that need a whole archive generate one with `tests/fixtures/archive.ts`: from a seed and a
+number of subjects it builds pages on the three sites, two years of visits in sessions, and
+facts with links, topics, tags and shared Wikidata ids, always the same for the same seed. The
+presets are `small` (200 subjects), `medium` (2,000), `large` (10,000, the archive of the speed
+budgets) and `historyPreset()` (20,000 browser-history entries, 5,000 on our sites). The records
+follow the types of `src/core/types.ts`.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---
