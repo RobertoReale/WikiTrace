@@ -1,0 +1,26 @@
+{
+  "name": "wikitrace",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Track, archive and map the Wikipedia, Treccani and Il Post pages you read.",
+  "license": "MIT",
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/chrome": "0.3.10",
+    "@types/node": "24.19.5",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "preview": "node scripts/build.mjs && node scripts/preview.mjs",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint --max-warnings 0 src tests scripts",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  }
+}

@@ -178,7 +178,8 @@ Rules that keep it simple:
 Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 `graphology-communities-louvain`, `graphology-layout-forceatlas2`, `sigma`. Development:
 `typescript`, `esbuild`, `eslint`, `typescript-eslint`, `vitest`, `fake-indexeddb`,
-`@playwright/test`, `@types/chrome`, `web-ext`. Versions are pinned by `package-lock.json`.
+`@playwright/test`, `@types/chrome`, `@types/node`, `web-ext`. Versions are pinned by
+`package-lock.json`.
 
 ## 5. Data model (IndexedDB `wikitrace`)
 

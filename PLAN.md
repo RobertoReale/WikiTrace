@@ -777,7 +777,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 
 ## 12. Progress ledger
 
-- [ ] 0.1 Toolchain, gates and an empty extension
+- [x] 0.1 Toolchain, gates and an empty extension
 - [ ] 0.2 Offline end-to-end bench
 - [ ] 0.3 Synthetic archives of any size
 - [ ] 1.1 Canonical keys and the site registry
