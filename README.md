@@ -173,6 +173,13 @@ turns any URL into `{key, site, kind, lang, title, url}`, or null when it is not
 tracked site, and never throws. The sites themselves, the three defaults and the owner's own,
 are in `src/core/sites.ts`.
 
+The archive lives in the IndexedDB database `wikitrace` (BRIEF.md section 5). Its stores and
+indexes are in `src/db/schema.ts`, built by numbered migrations: a schema change appends one to
+`MIGRATIONS` and never edits a shipped one. `openArchive` in `src/db/index.ts` opens it; a
+connection closes itself and calls `onClose('versionchange')` when a newer version asks for the
+database, so the page can ask for a reload. `read` and `write` run one transaction each, and a
+full quota fails a write with `QuotaError`. The unit tests run on `fake-indexeddb`.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---
