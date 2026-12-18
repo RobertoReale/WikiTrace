@@ -1,0 +1,7 @@
+.phasekit/
+data/
+node_modules/
+build/
+preview/
+test-results/
+playwright-report/

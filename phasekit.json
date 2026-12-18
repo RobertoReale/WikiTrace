@@ -1,0 +1,97 @@
+{
+  "workingDir": ".",
+  "codeDir": ".",
+
+  "plan": "PLAN.md",
+  "prompts": "PROMPTS.md",
+  "logDir": ".phasekit/logs",
+
+  "model": "opus",
+  "effort": "high",
+
+  "mainBranch": "main",
+  "branchPrefix": "plan/phase-",
+  "requireCleanTree": true,
+  "autoCompact": 400000,
+  "notify": true,
+  "verify": "full",
+
+  "planSections": ["Problem", "Change", "Blast radius", "Done when"],
+
+  "review": true,
+  "reviewModel": "sonnet",
+  "reviewEffort": "high",
+  "fixRounds": ["same", "opus/xhigh"],
+
+  "tiers": {
+    "mechanical": "sonnet/medium",
+    "standard": "opus/high",
+    "hard": "opus/xhigh"
+  },
+
+  "arbiter": true,
+  "arbiterModel": "opus",
+  "arbiterEffort": "high",
+  "escalationTimeoutHours": 6,
+
+  "switchAccounts": true,
+  "resumeAtLogon": true,
+  "keepAwake": true,
+
+  "usageLimit": {
+    "maxRetries": 30,
+    "waitMinutes": 20,
+    "maxContextRestarts": 2
+  },
+
+  "gates": [
+    { "name": "plan lint", "cwd": ".", "run": "phasekit lint" },
+    { "name": "types", "cwd": ".", "run": "npm run typecheck" },
+    { "name": "lint", "cwd": ".", "run": "npm run lint" },
+    { "name": "unit tests", "cwd": ".", "run": "npm test" },
+    { "name": "build", "cwd": ".", "run": "npm run build" },
+    { "name": "end to end", "cwd": ".", "run": "npm run e2e", "retries": 1 }
+  ],
+
+  "autoSequence": [
+    { "target": "0.1", "tier": "standard", "note": "creates every gate but the plan lint" },
+    { "target": "0.2", "tier": "hard", "note": "the offline bench every end-to-end test relies on" },
+    { "target": "0.3", "tier": "standard" },
+    { "target": "1.1", "tier": "hard", "note": "page identity: a mistake here is silent and permanent" },
+    { "target": "1.2", "tier": "standard" },
+    { "target": "1.3", "tier": "hard", "note": "deduplication: no visit lost or counted twice" },
+    { "target": "2.1", "tier": "hard" },
+    { "target": "2.2", "tier": "standard" },
+    { "target": "2.3", "tier": "hard" },
+    { "target": "2.4", "tier": "standard" },
+    { "target": "2.5", "tier": "standard" },
+    { "target": "2.6", "tier": "standard" },
+    { "target": "2.7", "tier": "standard", "pauseAfter": "run npm ci and npm run preview, load the folder preview/chrome in Chrome, import your history and check the counts and a few pages you remember" },
+    { "target": "3.1", "tier": "hard", "note": "throttled, persistent, survives service-worker stops" },
+    { "target": "3.2", "tier": "standard" },
+    { "target": "3.3", "tier": "standard" },
+    { "target": "3.4", "tier": "standard" },
+    { "target": "3.5", "tier": "standard" },
+    { "target": "3.6", "tier": "standard" },
+    { "target": "4.1", "tier": "hard", "note": "what the graph means" },
+    { "target": "4.2", "tier": "hard" },
+    { "target": "4.3", "tier": "hard" },
+    { "target": "4.4", "tier": "hard" },
+    { "target": "5.1", "tier": "hard", "note": "sigma 4 is recent: read its types first" },
+    { "target": "5.2", "tier": "standard" },
+    { "target": "5.3", "tier": "standard" },
+    { "target": "5.4", "tier": "standard" },
+    { "target": "5.5", "tier": "standard" },
+    { "target": "5.6", "tier": "hard", "pauseAfter": "run npm run preview, reload the extension, let the lookups finish, then judge Map and Explore on your own history: are the clusters and connections meaningful?" },
+    { "target": "6.1", "tier": "standard" },
+    { "target": "6.2", "tier": "standard" },
+    { "target": "6.3", "tier": "standard" },
+    { "target": "6.4", "tier": "standard" },
+    { "target": "6.5", "tier": "hard", "note": "merge is shared with sync" },
+    { "target": "6.6", "tier": "hard", "note": "encryption and concurrent devices" },
+    { "target": "7.1", "tier": "standard" },
+    { "target": "7.2", "tier": "standard" },
+    { "target": "7.3", "tier": "standard", "pauseAfter": "in version 1 press Export and keep the JSON, run npm run preview, reload version 2, import the JSON and check it: the next task removes version 1 from this folder" },
+    { "target": "7.4", "tier": "standard" }
+  ]
+}
