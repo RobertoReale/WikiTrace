@@ -214,10 +214,14 @@ One page, one key. Keys are used for identity only; `url` keeps an address that 
 
 | Site | Key | Rules |
 |---|---|---|
-| Wikipedia | `wiki:<lang>:<Title>` | `*.m.wikipedia.org` is `*.wikipedia.org`; `/wiki/X` and `/w/index.php?title=X`; percent-decoded, NFC, `_` to space, first letter upper-cased; fragment and query dropped. **The language is part of the key** |
+| Wikipedia | `wiki:<lang>:<Title>` | `*.m.wikipedia.org` is `*.wikipedia.org`; `/wiki/X` and `/w/index.php?title=X`; percent-decoded, NFC, `_` to space, first letter upper-cased; fragment and query dropped, except an `action=` other than `view`, kept as `?action=<action>` so that an edit form or a history is not the article. **The language is part of the key** |
 | Treccani | `treccani:<section>/<slug>` | lower-cased, no trailing slash; the work in `_(…)` is kept |
 | Il Post | `ilpost:<yyyy>/<mm>/<dd>/<slug>` | an optional blog prefix before the date is kept |
 | Custom | `web:<host>/<path>?<query>` | `www.`, fragment, `utm_*`, `fbclid`, `gclid` dropped; the rest of the query kept, sorted |
+
+Treccani and Il Post keys are paths, percent-decoded and lower-cased, without query or fragment.
+Their pages that are not articles are keyed by the whole path: `ilpost:tag/wikipedia`, and
+`treccani:` for the home page.
 
 `kind` is `article` for encyclopedia and dictionary entries and for news articles. Home pages,
 searches, categories, talk and special pages are `other`: they are recorded, because the owner
@@ -228,7 +232,7 @@ wants every page, but the graph and the default list leave them out.
   enrichment returns a namespace other than 0, that is authoritative.
 - Treccani: an entry is exactly `/enciclopedia/<slug>/` or `/vocabolario/<slug>/` whose slug has
   no `_` except the one opening `_(`. `ricerca`, `tag` and category listings are `other`.
-  `/magazine/…` articles are `article`.
+  `/magazine/…` articles (their address ends in `.html`) are `article`.
 - Il Post: an article is a path with a date and a slug.
 
 ## 7. Getting visits in
