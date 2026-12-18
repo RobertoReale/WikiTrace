@@ -784,7 +784,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 1.1 Canonical keys and the site registry
 - [x] 1.2 Database
 - [x] 1.3 One way in: recordVisits
-- [ ] 2.1 Live tracking
+- [x] 2.1 Live tracking
 - [ ] 2.2 Dashboard shell
 - [ ] 2.3 Chrome history: the engine
 - [ ] 2.4 The Import page

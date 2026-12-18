@@ -191,6 +191,18 @@ the same visits in any split and order, gives the same archive. `removePage` rem
 returns what `undoRemove` needs to put it back; `mergePages(alias, key)` makes a redirect an
 alias of its target and moves its visits, topic override and reading-list entry there.
 
+Live tracking (`src/background/tracking.ts`, BRIEF.md section 7.1) listens to `webNavigation`
+and `tabs` from the top level of the service worker, with no content script, and records each
+visit through `recordVisits`. The decisions themselves are pure, in `src/core/navigation.ts`: a
+link or form is a visit from the page the tab showed, a link opened in a new tab is one from the
+page of the tab that opened it, a reload or a step back records nothing, an in-page address
+change to another page (`pushState`) is a visit and a section jump is not, and the title is
+added to the visit when it arrives, without the site's name. The page each tab shows is kept in
+`storage.session`, so a stopped service worker loses no origin. Nothing is recorded from an
+incognito window, while tracking is paused, or on a paused site: the settings (`paused`,
+`pausedSites`) are the `settings` record of the `meta` store (`src/db/settings.ts`). The
+extension asks for `webNavigation`, `tabs`, `storage` and `unlimitedStorage`.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---
