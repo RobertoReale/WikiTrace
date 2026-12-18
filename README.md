@@ -125,6 +125,36 @@ WikiTrace can sync your full archive across all devices — including Firefox an
 
 ---
 
+## Developing version 2
+
+Version 2 is being rebuilt in this repository under `src/`, following `PLAN.md`; the files at
+the root described above are version 1 and stay untouched until v2 replaces them. It needs
+Node.js 24 and npm.
+
+```
+npm ci                              # install the exact versions in package-lock.json
+npx playwright install chromium     # once: the browser the end-to-end tests drive
+```
+
+| Command | What it does |
+|---|---|
+| `npm run build` | Bundles `src/` with esbuild into `build/chrome/` and `build/firefox/`, from the one source manifest `src/manifest.json` (its `$chrome` and `$firefox` blocks hold what differs) |
+| `npm run typecheck` | Strict TypeScript over `src/`, `tests/` and `scripts/` |
+| `npm run lint` | ESLint over `src/`, `tests/` and `scripts/`; any warning fails it |
+| `npm test` | Unit tests (Vitest) in `tests/unit/` |
+| `npm run e2e` | End-to-end tests (Playwright) that load `build/chrome` into Chromium on a temporary profile: run the build first |
+| `npm run preview` | Builds, then copies `build/chrome/` to `preview/chrome/` |
+
+To try version 2 in Chrome, run `npm run preview` and load the folder `preview/chrome` with
+**Load unpacked**. Load `preview/`, not `build/`: the tests rebuild `build/` all the time, and
+nothing but `npm run preview` writes `preview/`. The Chrome manifest carries a fixed public
+`key`, so the extension id is `apokomdbmjofpghmkgeenkgcmffnfbgl` whatever folder it is loaded
+from. Clicking the toolbar button opens the dashboard.
+
+Technical decisions are logged in `docs/decisions.md`.
+
+---
+
 ## Roadmap
 
 - [ ] Firefox add-on store release

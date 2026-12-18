@@ -1,0 +1,41 @@
+{
+  "manifest_version": 3,
+  "name": "WikiTrace",
+  "description": "Track, archive and map the Wikipedia, Treccani and Il Post pages you read.",
+  "permissions": [],
+  "host_permissions": [],
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "WikiTrace",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "$chrome": {
+    "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArt6mGFsOPe4Z59UcvnZ4TScYBCduGkZlOMS+NusLQnLAIZlcVcfp3GpdTtkNXtIgujmNpE7+rQrhM97tWd85t+ONNCUPlqNkSh6cZrdvLJKDrQiwID4jqzJeYLopNumr9eyseqj06yHzYdDG4mWNlPsPgKqitn3okiBbgM90XTIBY9JVdxgLIYuqQ7gftjl5Fs6pzqfuL0k+oshXZxKMFHlEYPSyjscodUkN1ovg8V5ZPHWwoMGHMU3QvuZulonp2TYoQsrrNgTzbiaiHUbUK/0mHaWz0mfxUeNsAhO0sTXhjjv4HBKP8vYSvjfInDOC6OBSQFne2igxI+uvMRmPtQIDAQAB",
+    "background": {
+      "service_worker": "background.js"
+    }
+  },
+  "$firefox": {
+    "background": {
+      "scripts": ["background.js"]
+    },
+    "browser_specific_settings": {
+      "gecko": {
+        "id": "wikitrace@robertoreale.dev",
+        "strict_min_version": "142.0",
+        "data_collection_permissions": {
+          "required": ["none"],
+          "optional": []
+        }
+      }
+    }
+  }
+}
