@@ -1,0 +1,140 @@
+// The records of the archive, one interface per IndexedDB store (BRIEF.md section 5). Pure
+// types: `src/core/` imports no browser API.
+
+/** The three default sites, and the sites the owner adds (BRIEF.md section 6). */
+export type SiteId = 'wikipedia' | 'treccani' | 'ilpost' | 'custom';
+
+/** `article` for entries and news articles; `other` for home pages, searches, talk pages and the like. */
+export type PageKind = 'article' | 'other';
+
+/** How a visit started. `newtab` is a link opened in a new tab. */
+export type VisitHow = 'link' | 'newtab' | 'typed' | 'other';
+
+/** Where a visit was learnt from. */
+export type VisitSource = 'live' | 'history' | 'takeout' | 'v1' | 'manual';
+
+/** The closed list of topics (BRIEF.md section 9). */
+export type TopicId =
+  | 'arts'
+  | 'media'
+  | 'thought'
+  | 'history'
+  | 'society'
+  | 'economy'
+  | 'science'
+  | 'life'
+  | 'tech'
+  | 'places'
+  | 'sports';
+
+/** Store `pages`, keyed by `key` (BRIEF.md section 6). */
+export interface Page {
+  key: string;
+  site: SiteId;
+  kind: PageKind;
+  /** An address that opens; `key` is for identity only. */
+  url: string;
+  title: string;
+  lang?: string;
+  /** Derived from `visits` in the same transaction, like `lastVisit` and `visitCount`. */
+  firstVisit: number;
+  lastVisit: number;
+  visitCount: number;
+}
+
+/** Store `visits`, auto-keyed, with a unique index on `[page, time]`. */
+export interface Visit {
+  id?: number;
+  /** The visited page's key. */
+  page: string;
+  /** Milliseconds since 1970. */
+  time: number;
+  /** The key of the page the visit came from, when known. */
+  from?: string;
+  how: VisitHow;
+  source: VisitSource;
+}
+
+/** Store `aliases`, keyed by `alias`: a key that resolves to another, such as a redirect. */
+export interface Alias {
+  alias: string;
+  key: string;
+}
+
+/** How far enrichment has got with a page. */
+export type FactsStatus = 'partial' | 'done' | 'failed';
+
+/** Store `facts`, keyed by `key`: what enrichment learnt about a page (BRIEF.md section 8). */
+export interface Facts {
+  key: string;
+  /** The Wikidata item: pages with the same one are one subject. */
+  qid?: string;
+  description?: string;
+  /** Wikimedia's article topics, by upstream name, with a score from 0 to 1. */
+  rawTopics: Record<string, number>;
+  /** Il Post's main category, Treccani's `cat1` and `cat2`. */
+  categories: string[];
+  tags: string[];
+  /** Wikidata ids of the page's tags that are exactly a subject (BRIEF.md section 8, `concept`). */
+  concepts: string[];
+  /** 53-bit hashes of the normalised titles the page links to. */
+  linkHashes: Float64Array;
+  /** 53-bit hashes of the page's own normalised title and of the redirects into it. */
+  titleHashes: Float64Array;
+  status: FactsStatus;
+  fetchedAt: number;
+  version: number;
+}
+
+/** The steps of enrichment (BRIEF.md section 8). */
+export type JobStep = 'wiki-meta' | 'wiki-links' | 'treccani' | 'ilpost' | 'concept' | 'topic-fallback';
+
+export type JobState = 'waiting' | 'running' | 'done' | 'failed';
+
+/** Store `jobs`, keyed by `key` and `step`: the enrichment queue. */
+export interface Job {
+  key: string;
+  step: JobStep;
+  state: JobState;
+  attempts: number;
+  notBefore: number;
+}
+
+/** Store `overrides`, keyed by `key`: the owner's topic for a page, or name for a cluster. */
+export interface Override {
+  key: string;
+  topic?: TopicId;
+  name?: string;
+}
+
+/** Store `removed`, keyed by `key`: when the owner removed the page. */
+export interface Removed {
+  key: string;
+  at: number;
+}
+
+/** Store `reading`, keyed by `key`: the reading list. */
+export interface ReadingEntry {
+  key: string;
+  title: string;
+  url: string;
+  category: string;
+  savedAt: number;
+}
+
+/** Stores `derived` and `meta`, keyed by `name`. */
+export interface NamedValue {
+  name: string;
+  value: unknown;
+}
+
+/** The owner's records, as a whole: what an import, an export or a graph build reads. */
+export interface Archive {
+  pages: Page[];
+  visits: Visit[];
+  aliases: Alias[];
+  facts: Facts[];
+  overrides: Override[];
+  removed: Removed[];
+  reading: ReadingEntry[];
+}
