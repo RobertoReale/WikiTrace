@@ -1,0 +1,52 @@
+// The owner's settings: read whatever is stored, and saved without losing fields this version
+// does not know (src/core/settings.ts, src/db/settings.ts on fake-indexeddb).
+
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it } from 'vitest';
+import { DEFAULT_SETTINGS, parseSettings, SETTINGS_META } from '../../src/core/settings';
+import { openArchive, read, write, type ArchiveDb } from '../../src/db/index';
+import { loadSettings, saveSettings } from '../../src/db/settings';
+
+let counter = 0;
+const open: ArchiveDb[] = [];
+
+async function fresh(): Promise<ArchiveDb> {
+  const db = await openArchive({ name: `settings-${String(++counter)}` });
+  open.push(db);
+  return db;
+}
+
+afterEach(() => {
+  for (const db of open.splice(0)) db.close();
+});
+
+describe('parseSettings', () => {
+  it('gives the defaults for anything that is not a settings record', () => {
+    for (const value of [undefined, null, 3, 'paused', []]) expect(parseSettings(value)).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('keeps each valid field and defaults each invalid one', () => {
+    expect(parseSettings({ paused: true, pausedSites: ['treccani', 7, 'treccani', 'example.org'] })).toEqual({
+      paused: true,
+      pausedSites: ['treccani', 'example.org'],
+    });
+    expect(parseSettings({ paused: 'yes', pausedSites: 'treccani' })).toEqual(DEFAULT_SETTINGS);
+  });
+});
+
+describe('loadSettings and saveSettings', () => {
+  it('start from the defaults: tracking is on for every site', async () => {
+    expect(await loadSettings(await fresh())).toEqual(DEFAULT_SETTINGS);
+  });
+
+  it('save a change, keep the other settings, and keep fields a later version wrote', async () => {
+    const db = await fresh();
+    await write(db, ['meta'], (tx) => tx.objectStore('meta').put({ name: SETTINGS_META, value: { theme: 'dark', pausedSites: ['ilpost'] } }));
+    expect(await saveSettings(db, { paused: true })).toEqual({ paused: true, pausedSites: ['ilpost'] });
+    expect(await loadSettings(db)).toEqual({ paused: true, pausedSites: ['ilpost'] });
+    const stored = await read(db, ['meta'], (tx) => tx.objectStore('meta').get(SETTINGS_META));
+    expect(stored?.value).toEqual({ theme: 'dark', paused: true, pausedSites: ['ilpost'] });
+    await saveSettings(db, { paused: false, pausedSites: [] });
+    expect(await loadSettings(db)).toEqual(DEFAULT_SETTINGS);
+  });
+});

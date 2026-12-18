@@ -248,7 +248,11 @@ wants every page, but the graph and the default list leave them out.
 - `from` is the page the tab was on, when the transition is `link` or `form_submit`. For a new
   tab it is the current page of `sourceTabId` from `onCreatedNavigationTarget`.
 - `onHistoryStateUpdated` covers in-page navigation (Treccani and Il Post are single-page
-  apps); a change that keeps the same key is ignored.
+  apps); a change that keeps the same key is ignored. A change made while the visit's document
+  is still loading (MediaWiki's redirect puts the target's address in place this way) is the same
+  visit at the new address: same time, same `from`.
+- Nothing is recorded while tracking is paused, or on a paused site; a tab on such a page keeps
+  no page, so the next visit from it has no `from`.
 - The tab's current page is in `storage.session`, so it survives the service worker.
 - The title arrives later (`tabs.onUpdated`) and is cleaned of site suffixes.
 - Incognito windows are never recorded, even if the owner allows the extension there.
