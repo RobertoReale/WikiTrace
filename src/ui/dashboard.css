@@ -1,0 +1,312 @@
+/*
+ * The dashboard's shell, after v1's layout (dashboard/dashboard.css). Colours come only from the
+ * tokens: text tokens (--text, --text2, --text3, --*-text) on surfaces (--bg0, --bg1, --bg2), and
+ * --on-accent / --on-danger on filled buttons, the pairs whose contrast tests/unit/tokens.test.ts
+ * checks.
+ */
+
+@import './tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+  background: var(--bg0);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: var(--font-size);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.muted {
+  color: var(--text3);
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+/* ─── Header ─────────────────────────────────────────────────────────────── */
+
+.topbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.logo {
+  width: 26px;
+  height: 26px;
+  background: var(--accent);
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--on-accent);
+}
+
+.topbar h1 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.version {
+  font-size: 12px;
+}
+
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  list-style: none;
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.counts-site {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.theme-picker {
+  margin-left: auto;
+  color: var(--text2);
+  font-size: 12px;
+}
+
+select {
+  padding: 3px 6px;
+  background: var(--bg1);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: inherit;
+}
+
+/* ─── Tabs ───────────────────────────────────────────────────────────────── */
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 6px 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  padding: 6px 16px;
+  border-radius: var(--radius);
+  color: var(--text2);
+  text-decoration: none;
+  transition:
+    background 0.12s,
+    color 0.12s;
+}
+
+.tab:hover {
+  background: var(--bg1);
+  color: var(--text);
+}
+
+.tab[aria-current='page'] {
+  background: var(--bg2);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* ─── Views ──────────────────────────────────────────────────────────────── */
+
+.view {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+  gap: 16px;
+}
+
+.view-title {
+  font-size: 18px;
+}
+
+.empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 60px 20px;
+  text-align: center;
+  color: var(--text2);
+}
+
+.empty h3 {
+  color: var(--text);
+  font-size: 16px;
+}
+
+.empty-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 34em;
+  font-size: 14px;
+}
+
+.boundary {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 16px;
+  background: var(--bg1);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+}
+
+.boundary h3 {
+  color: var(--danger-text);
+  font-size: 14px;
+}
+
+.boundary-message {
+  font-family: ui-monospace, Consolas, monospace;
+  color: var(--text);
+}
+
+/* ─── Buttons ────────────────────────────────────────────────────────────── */
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn-secondary {
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+  color: var(--text2);
+}
+
+.btn-secondary:hover {
+  color: var(--text);
+  border-color: var(--text2);
+}
+
+.btn-primary,
+.btn-danger-filled {
+  padding: 5px 12px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  background: var(--accent-hover);
+}
+
+.btn-danger-filled {
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+.btn-link {
+  border: none;
+  background: none;
+  color: var(--accent-text);
+  font-weight: 600;
+}
+
+/* ─── Toasts ─────────────────────────────────────────────────────────────── */
+
+.toasts {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  z-index: 100;
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 8px 8px 16px;
+  background: var(--bg1);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+}
+
+.toast-error {
+  border-color: var(--danger);
+}
+
+.toast-close {
+  border: none;
+  background: none;
+  color: var(--text2);
+  font-size: 16px;
+  line-height: 1;
+  padding: 2px 6px;
+}
+
+/* ─── Confirm dialog ─────────────────────────────────────────────────────── */
+
+.confirm {
+  margin: auto;
+  max-width: 28em;
+  padding: 20px;
+  background: var(--bg1);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.confirm::backdrop {
+  background: var(--backdrop);
+}
+
+.confirm h2 {
+  font-size: 16px;
+  margin-bottom: 8px;
+}
+
+.confirm p {
+  color: var(--text2);
+  margin-bottom: 16px;
+}
+
+.confirm-buttons {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}

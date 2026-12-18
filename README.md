@@ -203,6 +203,21 @@ incognito window, while tracking is paused, or on a paused site: the settings (`
 `pausedSites`) are the `settings` record of the `meta` store (`src/db/settings.ts`). The
 extension asks for `webNavigation`, `tabs`, `storage` and `unlimitedStorage`.
 
+The dashboard (`src/ui/`, BRIEF.md section 11) is Preact with signals. Each tab has an address
+in the hash (`dashboard.html#/library`), so Back, Forward and reload keep the tab; the tabs are
+listed in `src/ui/router.ts` and their views in `src/ui/views.tsx`, where a tab not built yet
+shows a placeholder until the task that builds it replaces it. Each view renders inside its own
+error boundary (`src/ui/boundary.tsx`), so a view that fails shows its message with Retry and
+the other tabs go on working. `showToast` (`src/ui/toasts.tsx`) and `confirmAction`
+(`src/ui/confirm.tsx`, a native `<dialog>`) are for any view, and `EmptyState`
+(`src/ui/empty.tsx`) says what to do when there is nothing to show. Pages read the database
+directly with `useArchive` (`src/ui/archive.ts`): every committed `write` is announced on the
+`BroadcastChannel` `wikitrace-changes` with the stores it touched (`src/db/changes.ts`), and the
+query runs again, so an open dashboard follows live tracking and imports by itself; the header's
+counts of pages and visits per site work that way. Colours are design tokens, CSS variables for
+the light and the dark theme in `src/ui/tokens.css`, whose text contrast a unit test checks;
+the theme follows the system unless the owner picks one in the header.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

@@ -18,6 +18,7 @@ import {
   type ArchiveDb,
   type Migration,
 } from '../../src/db/index';
+import { onArchiveChange, type ArchiveChange } from '../../src/db/changes';
 import type {
   Alias,
   Facts,
@@ -236,6 +237,29 @@ describe('transactions', () => {
     });
     await expect(failed).rejects.toThrow('stop');
     expect(await db.count('pages')).toBe(0);
+  });
+
+  it('announce a committed write on the changes channel, with its database and stores, and not a failed one', async () => {
+    const { db, name } = await fresh();
+    const heard: ArchiveChange[] = [];
+    const stop = onArchiveChange((change) => heard.push(change));
+    try {
+      await expect(
+        write(db, ['pages'], async (tx) => {
+          await tx.objectStore('pages').put(ROMA);
+          throw new Error('stop');
+        }),
+      ).rejects.toThrow('stop');
+      await read(db, ['pages'], (tx) => tx.objectStore('pages').count());
+      await write(db, ['pages', 'visits'], async (tx) => {
+        await tx.objectStore('pages').put(ROMA);
+      });
+      await vi.waitFor(() => {
+        expect(heard).toEqual([{ db: name, stores: ['pages', 'visits'] }]);
+      });
+    } finally {
+      stop();
+    }
   });
 
   it('return what the function returns', async () => {

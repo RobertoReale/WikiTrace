@@ -3,6 +3,7 @@
 
 import { openDB } from 'idb';
 import type { IDBPDatabase, IDBPTransaction, StoreNames } from 'idb';
+import { announceChange } from './changes';
 import { DB_NAME, MIGRATIONS, SCHEMA_VERSION_META } from './schema';
 import type { Migration, WikiTraceSchema } from './schema';
 
@@ -190,5 +191,9 @@ export function write<Names extends ArrayLike<Stores>, R>(
   stores: Names,
   fn: (tx: IDBPTransaction<WikiTraceSchema, Names, 'readwrite'>) => Promise<R>,
 ): Promise<R> {
-  return run(db, stores, 'readwrite', fn);
+  return run(db, stores, 'readwrite', fn).then((result) => {
+    // Only after the commit: a page told earlier could read the archive without the change.
+    announceChange(db.name, Array.from(stores));
+    return result;
+  });
 }
