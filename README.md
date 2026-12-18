@@ -142,7 +142,7 @@ npx playwright install chromium     # once: the browser the end-to-end tests dri
 | `npm run typecheck` | Strict TypeScript over `src/`, `tests/` and `scripts/` |
 | `npm run lint` | ESLint over `src/`, `tests/` and `scripts/`; any warning fails it |
 | `npm test` | Unit tests (Vitest) in `tests/unit/` |
-| `npm run e2e` | End-to-end tests (Playwright) that load `build/chrome` into Chromium on a temporary profile: run the build first |
+| `npm run e2e` | End-to-end tests (Playwright) that load `build/chrome` into Chromium on a temporary profile, on the offline bench: run the build first |
 | `npm run preview` | Builds, then copies `build/chrome/` to `preview/chrome/` |
 
 To try version 2 in Chrome, run `npm run preview` and load the folder `preview/chrome` with
@@ -150,6 +150,16 @@ To try version 2 in Chrome, run `npm run preview` and load the folder `preview/c
 nothing but `npm run preview` writes `preview/`. The Chrome manifest carries a fixed public
 `key`, so the extension id is `apokomdbmjofpghmkgeenkgcmffnfbgl` whatever folder it is loaded
 from. Clicking the toolbar button opens the dashboard.
+
+The end-to-end tests never touch the network. `tests/e2e/harness.ts` starts a local HTTPS server
+with a certificate made at test time, and starts Chromium with every host name resolved to it
+(`--host-resolver-rules`, `--ignore-certificate-errors`), so `https://it.wikipedia.org/wiki/…`
+opens locally, in a tab and in the service worker's own `fetch`. The server plays it and en
+Wikipedia (pages and `api.php`), Wikidata, Wikimedia's topic model, Treccani and Il Post from
+the invented fixtures in `tests/fixtures/sites/`. It logs every request, can be told to answer
+429 with `Retry-After`, and fails the test on any host, path or parameter it has no fixture for.
+A new end-to-end test imports `test` and `expect` from `./harness` instead of
+`@playwright/test`.
 
 Technical decisions are logged in `docs/decisions.md`.
 

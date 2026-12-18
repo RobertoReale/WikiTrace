@@ -1,54 +1,27 @@
-import { chromium, expect, test, type BrowserContext } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { extensionIdFromKey } from '../../scripts/manifest.mjs';
+import { built, expect, root, serviceWorkerOf, test } from './harness';
 
-const root = resolve(import.meta.dirname, '../..');
-const built = join(root, 'build', 'chrome');
-
-/** Starts Playwright's Chromium on a temporary profile with one unpacked extension loaded. */
-async function launchWith(extensionDir: string): Promise<BrowserContext> {
-  if (!existsSync(join(extensionDir, 'manifest.json'))) {
-    throw new Error(`${extensionDir} holds no build: run "npm run build" first`);
-  }
-  // An empty profile path makes Playwright create a temporary profile and delete it on close.
-  return chromium.launchPersistentContext('', {
-    channel: 'chromium',
-    args: [`--disable-extensions-except=${extensionDir}`, `--load-extension=${extensionDir}`],
-  });
-}
-
-/** The id Chromium gave the extension, read from its service worker's URL. */
-async function extensionId(context: BrowserContext): Promise<string> {
-  const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
-  return new URL(worker.url()).host;
-}
-
-test('the dashboard opens and says WikiTrace 2', async () => {
-  const context = await launchWith(built);
-  try {
-    const id = await extensionId(context);
-    const page = await context.newPage();
-    await page.goto(`chrome-extension://${id}/dashboard.html`);
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('WikiTrace 2');
-    await expect(page.locator('#version')).toHaveText('2.0.0');
-  } finally {
-    await context.close();
-  }
+test('the dashboard opens and says WikiTrace 2', async ({ context, extensionId }) => {
+  const page = await context.newPage();
+  await page.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('WikiTrace 2');
+  await expect(page.locator('#version')).toHaveText('2.0.0');
 });
 
-test('two builds in different folders get the same extension id, the one of the key', async () => {
+test('two builds in different folders get the same extension id, the one of the key', async ({ bench }) => {
   const other = mkdtempSync(join(tmpdir(), 'wikitrace-build-'));
   try {
     execFileSync(process.execPath, [join(root, 'scripts', 'build.mjs'), '--out', other]);
 
     const ids: string[] = [];
     for (const dir of [built, join(other, 'chrome')]) {
-      const context = await launchWith(dir);
+      const context = await bench.launch(dir);
       try {
-        ids.push(await extensionId(context));
+        ids.push(new URL((await serviceWorkerOf(context)).url()).host);
       } finally {
         await context.close();
       }
