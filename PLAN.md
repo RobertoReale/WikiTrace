@@ -780,7 +780,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 0.1 Toolchain, gates and an empty extension
 - [x] 0.2 Offline end-to-end bench
 - [x] 0.3 Synthetic archives of any size
-- [ ] 1.1 Canonical keys and the site registry
+- [x] 1.1 Canonical keys and the site registry
 - [ ] 1.2 Database
 - [ ] 1.3 One way in: recordVisits
 - [ ] 2.1 Live tracking

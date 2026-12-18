@@ -168,6 +168,11 @@ presets are `small` (200 subjects), `medium` (2,000), `large` (10,000, the archi
 budgets) and `historyPreset()` (20,000 browser-history entries, 5,000 on our sites). The records
 follow the types of `src/core/types.ts`.
 
+A page is known by its canonical key (BRIEF.md section 6): `identifyPage` in `src/core/keys.ts`
+turns any URL into `{key, site, kind, lang, title, url}`, or null when it is not a page of a
+tracked site, and never throws. The sites themselves, the three defaults and the owner's own,
+are in `src/core/sites.ts`.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---
