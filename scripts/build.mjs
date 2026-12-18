@@ -35,10 +35,12 @@ for (const browser of BROWSERS) {
   mkdirSync(dir, { recursive: true });
 
   await build({
-    entryPoints: {
-      background: join(src, 'background', 'index.ts'),
-      dashboard: join(src, 'ui', 'dashboard.ts'),
-    },
+    entryPoints: [
+      { in: join(src, 'background', 'index.ts'), out: 'background' },
+      { in: join(src, 'ui', 'dashboard.tsx'), out: 'dashboard' },
+      // The design tokens are bundled into the stylesheet by its @import.
+      { in: join(src, 'ui', 'dashboard.css'), out: 'dashboard' },
+    ],
     outdir: dir,
     bundle: true,
     format: 'iife',

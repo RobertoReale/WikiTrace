@@ -1,0 +1,59 @@
+/*
+ * Design tokens of both themes, from v1's look (dashboard/dashboard.css): slate surfaces and an
+ * indigo accent. v1's muted text and accent did not reach 4.5:1, so they are darker in the light
+ * theme and lighter in the dark one. tests/unit/tokens.test.ts reads this file and checks every
+ * text token on every surface; keep one declaration per line.
+ *
+ * `data-theme` on <html> is set before the first paint by src/ui/theme.ts.
+ */
+
+:root,
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg0: #f8fafc;
+  --bg1: #f1f5f9;
+  --bg2: #e2e8f0;
+  --border: #cbd5e1;
+  --text: #0f172a;
+  --text2: #475569;
+  --text3: #566479;
+  --accent-text: #4338ca;
+  --danger-text: #b91c1c;
+  --success-text: #166534;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --on-accent: #ffffff;
+  --danger: #b91c1c;
+  --on-danger: #ffffff;
+  --focus: #4f46e5;
+  --shadow: 0 8px 24px rgb(15 23 42 / 18%);
+  --backdrop: rgb(15 23 42 / 40%);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg0: #0f172a;
+  --bg1: #1e293b;
+  --bg2: #273349;
+  --border: #334155;
+  --text: #e2e8f0;
+  --text2: #b6c2d2;
+  --text3: #91a1b6;
+  --accent-text: #a5b4fc;
+  --danger-text: #fca5a5;
+  --success-text: #4ade80;
+  --accent: #4f46e5;
+  --accent-hover: #4338ca;
+  --on-accent: #ffffff;
+  --danger: #b91c1c;
+  --on-danger: #ffffff;
+  --focus: #a5b4fc;
+  --shadow: 0 8px 24px rgb(0 0 0 / 45%);
+  --backdrop: rgb(2 6 23 / 60%);
+}
+
+:root {
+  --radius: 7px;
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-size: 13px;
+}

@@ -6,6 +6,8 @@
     "moduleResolution": "bundler",
     "types": ["chrome", "node"],
     "resolveJsonModule": true,
+    "jsx": "react-jsx",
+    "jsxImportSource": "preact",
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,

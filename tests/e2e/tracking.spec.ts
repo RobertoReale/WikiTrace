@@ -104,7 +104,10 @@ class ServiceWorkerControl {
   private version = '';
   private status = '';
   /** How many times it has been seen starting. */
-  starts = 0;
+  private starts = 0;
+  /** How many times it has been seen stopped, and how many starts it had seen by the last time. */
+  private stops = 0;
+  private startsAtStop = 0;
 
   private constructor(private readonly cdp: CDPSession) {}
 
@@ -115,6 +118,10 @@ class ServiceWorkerControl {
         if (version.scriptURL !== `chrome-extension://${extensionId}/background.js`) continue;
         control.version = version.versionId;
         if (version.runningStatus === 'starting' && control.status !== 'starting') control.starts++;
+        if (version.runningStatus === 'stopped' && control.status !== 'stopped') {
+          control.stops++;
+          control.startsAtStop = control.starts;
+        }
         control.status = version.runningStatus;
       }
     });
@@ -123,13 +130,24 @@ class ServiceWorkerControl {
     return control;
   }
 
-  /** Stops the worker and waits until it has stopped. */
-  async stop(): Promise<void> {
+  /**
+   * Stops the worker and waits until DevTools reports it stopped; resolves with the number of
+   * starts seen by then, for `restarted`. An event already on its way, such as the `complete`
+   * status of a page just loaded, may start it again a few milliseconds later, before the test
+   * acts: so the stop is read from the reports, not from the status at the time of asking. The
+   * worker that then handles the test's navigation is still one started after the stop, with
+   * nothing of the stopped one's memory, whichever event started it.
+   */
+  async stop(): Promise<number> {
+    // Already stopped: no request, and no new report to wait for.
+    if (this.status === 'stopped') return this.starts;
+    const stopsBefore = this.stops;
     await this.cdp.send('ServiceWorker.stopWorker', { versionId: this.version });
-    await expect.poll(() => this.status).toBe('stopped');
+    await expect.poll(() => this.stops).toBeGreaterThan(stopsBefore);
+    return this.startsAtStop;
   }
 
-  /** Waits until an event has started it again. */
+  /** Waits until a worker started after the stop that returned `startsBefore` is running. */
   async restarted(startsBefore: number): Promise<void> {
     await expect.poll(() => this.starts).toBeGreaterThan(startsBefore);
     await expect.poll(() => this.status).toBe('running');
@@ -246,9 +264,10 @@ test('tracking still works, origin included, after the service worker is stopped
   await page.goto(ELENCO);
   await archive.expectTrail([[key(ELENCO), undefined, 'typed']]);
 
-  // A link in the same tab, handled by a service worker started for it.
-  await worker.stop();
-  let starts = worker.starts;
+  // A link in the same tab, handled by a service worker started after the stop: by the link's
+  // own events, or by an event of the page just loaded that was still on its way. Either way the
+  // stop dropped the worker's memory, so the origin can come only from storage.session.
+  let starts = await worker.stop();
   await follow(page, 'Calore', CALORE);
   await worker.restarted(starts);
   await archive.expectTrail([
@@ -257,8 +276,7 @@ test('tracking still works, origin included, after the service worker is stopped
   ]);
 
   // A link opened in a new tab, then one followed there, each after a stop.
-  await worker.stop();
-  starts = worker.starts;
+  starts = await worker.stop();
   const tab = await openInNewTab(context, page, 'Entropia');
   await worker.restarted(starts);
   await archive.expectTrail([
@@ -266,8 +284,7 @@ test('tracking still works, origin included, after the service worker is stopped
     [key(CALORE), key(ELENCO), 'link'],
     [key(ENTROPIA), key(CALORE), 'newtab'],
   ]);
-  await worker.stop();
-  starts = worker.starts;
+  starts = await worker.stop();
   await follow(tab, 'Termodinamica', TERMODINAMICA);
   await worker.restarted(starts);
   await archive.expectTrail([
