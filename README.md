@@ -180,6 +180,17 @@ connection closes itself and calls `onClose('versionchange')` when a newer versi
 database, so the page can ask for a reload. `read` and `write` run one transaction each, and a
 full quota fails a write with `QuotaError`. The unit tests run on `fake-indexeddb`.
 
+Visits enter the archive one way only: live tracking and every importer turn what they saw into
+`VisitInput` records (`url`, `time`, `title?`, `fromUrl?`, `how`, `source`) and call
+`recordVisits` in `src/db/record.ts`, which writes a batch in one transaction and resolves with
+counts of added, known, skipped (the page was removed) and invalid inputs. What a batch changes
+is decided by the pure `planVisits` in `src/core/visits.ts`: reports of one page less than 2 s
+apart are one visit, the one that knows its `from` wins, keys are resolved through `aliases`,
+and the page's own title beats one read from its address; recording the same batch again, or
+the same visits in any split and order, gives the same archive. `removePage` removes a page and
+returns what `undoRemove` needs to put it back; `mergePages(alias, key)` makes a redirect an
+alias of its target and moves its visits, topic override and reading-list entry there.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

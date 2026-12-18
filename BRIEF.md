@@ -186,7 +186,7 @@ Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 | Store | Key | Holds |
 |---|---|---|
 | `pages` | `key` (section 6) | `site`, `kind` (`article` / `other`), `url`, `title`, `lang?`, `firstVisit`, `lastVisit`, `visitCount` |
-| `visits` | auto | `page`, `time` (ms), `from?` (page key), `how` (`link`, `newtab`, `typed`, `other`), `source` (`live`, `history`, `takeout`, `v1`, `manual`). Unique index on `[page, time]` |
+| `visits` | auto | `page`, `time` (ms), `until?` (ms), `from?` (page key), `how` (`link`, `newtab`, `typed`, `other`), `source` (`live`, `history`, `takeout`, `v1`, `manual`). Unique index on `[page, time]` |
 | `aliases` | alias key | the canonical key it resolves to |
 | `facts` | `key` | enrichment: `qid?`, `description?`, `rawTopics`, `categories`, `tags`, `concepts`, `linkHashes`, `titleHashes`, `status`, `fetchedAt`, `version` |
 | `jobs` | `key` + step | enrichment queue: `state`, `attempts`, `notBefore` |
@@ -199,7 +199,11 @@ Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 `visitCount`, `firstVisit` and `lastVisit` are derived from `visits` in the same transaction.
 
 **Duplicate visits.** Two visits to one page within 2 seconds are one visit; the one that knows
-its `from` wins. This is what lets live tracking and history import overlap.
+its `from` wins. This is what lets live tracking and history import overlap. The rule chains: a
+report within 2 seconds of any report of a visit joins it. The visit keeps the earliest time as
+`time` and the latest as `until`, so a report that comes later joins it as it would have joined
+the reports themselves, and any order of imports gives the same archive. Without the span this
+cannot hold: reports at 0, 1.5 and 3 s give one visit or two depending on which came first.
 
 **Removed pages stay removed.** An import skips visits older than the removal. A new live visit
 brings the page back with that visit only.

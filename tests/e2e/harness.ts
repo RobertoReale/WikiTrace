@@ -25,14 +25,15 @@ export class Bench {
 
   /**
    * Starts Chromium on a temporary profile with one unpacked extension loaded, sending every
-   * host name to the bench and accepting its certificate.
+   * host name to the bench and accepting its certificate. A test that must reopen the same
+   * profile passes a folder of its own, and deletes it.
    */
-  async launch(extensionDir: string = built): Promise<BrowserContext> {
+  async launch(extensionDir: string = built, profileDir = ''): Promise<BrowserContext> {
     if (!existsSync(join(extensionDir, 'manifest.json'))) {
       throw new Error(`${extensionDir} holds no build: run "npm run build" first`);
     }
     // An empty profile path makes Playwright create a temporary profile and delete it on close.
-    const context = await chromium.launchPersistentContext('', {
+    const context = await chromium.launchPersistentContext(profileDir, {
       channel: 'chromium',
       args: [
         `--disable-extensions-except=${extensionDir}`,
