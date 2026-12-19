@@ -199,7 +199,7 @@ Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 | `removed` | `key` | when the owner removed the page |
 | `reading` | `key` | title, url, category, `savedAt` |
 | `derived` | name | cached graph: positions, cluster ids and names |
-| `meta` | name | schema version, settings, import cursors, last sync |
+| `meta` | name | schema version, settings, import cursors, last sync, the enrichment queue's state, concept matches by text |
 
 `visitCount`, `firstVisit` and `lastVisit` are derived from `visits` in the same transaction.
 
@@ -329,8 +329,11 @@ richly, before they finish.
 
 **Concept matching** is exact or nothing. A Treccani headword or an Il Post tag is looked up as
 a title on it.wikipedia, trying the text as given, first letter upper-cased, and every word
-capitalised, with redirects resolved. The first hit that has a `qid` and is not a
-disambiguation page wins. There is no fuzzy search: a wrong match draws a confident false line.
+capitalised, with redirects resolved; a slug (`dante-alighieri`) is tried as written, then as
+the words it stands for. The first hit that has a `qid` and is not a disambiguation page wins:
+a Treccani entry takes it as its `qid`, an Il Post article keeps its tags' in `concepts`. What a
+text resolves to, "no match" included, is cached by text in `meta`. There is no fuzzy search: a
+wrong match draws a confident false line.
 
 ## 9. Topics
 

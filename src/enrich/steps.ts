@@ -4,6 +4,7 @@
 
 import type { Job, JobStep, Page } from '../core/types';
 import type { ArchiveDb } from '../db/index';
+import { concept } from './concepts';
 import type { EnrichRequest, HttpResult } from './http';
 import { ilPost } from './ilpost';
 import type { TabPage } from './tab-page';
@@ -14,6 +15,12 @@ import { wikiLinks, wikiMeta } from './wikipedia';
 export type JobOutcome =
   /** Finished: whatever it learnt is saved. */
   | { kind: 'done' }
+  /**
+   * The step saved the job's state itself, in the transaction that saved what it learnt: marked
+   * done, or left waiting to run again at no cost. The queue leaves the job as it finds it,
+   * queued again since included.
+   */
+  | { kind: 'saved' }
   /** Worth trying again later; counts as one of its attempts. */
   | { kind: 'retry'; reason: string }
   /** Nothing to gain from trying again until the owner asks. */
@@ -55,4 +62,4 @@ export interface Step {
 }
 
 /** The steps the queue runs; each task of phase 3 adds its own. */
-export const STEPS: readonly Step[] = [wikiMeta, wikiLinks, treccani, ilPost];
+export const STEPS: readonly Step[] = [wikiMeta, wikiLinks, treccani, ilPost, concept];
