@@ -6,7 +6,6 @@ test('a Wikipedia page, a link followed from it and api.php fetched by the servi
   bench,
   context,
   serviceWorker,
-  extensionId,
 }) => {
   const local = { ipAddress: '127.0.0.1', port: bench.server.port };
   const page = await context.newPage();
@@ -48,14 +47,19 @@ test('a Wikipedia page, a link followed from it and api.php fetched by the servi
     },
   });
 
-  // Exactly these three requests reached the bench, in this order, and the last came from the
-  // extension's own origin.
+  // Exactly these three requests reached the bench, in this order, and the last was the
+  // extension's own fetch. With its host permission (src/manifest.json) Chrome sends that as from
+  // no site, with no Origin and no Referer, where a page's request names the page.
   expect(bench.server.requests.map(({ method, host, path, status }) => [method, host, path, status])).toEqual([
     ['GET', 'it.wikipedia.org', '/wiki/Entropia', 200],
     ['GET', 'it.wikipedia.org', '/wiki/Calore', 200],
     ['GET', 'it.wikipedia.org', new URL(api).pathname + new URL(api).search, 200],
   ]);
-  expect(bench.server.requests[2]?.headers.origin).toBe(`chrome-extension://${extensionId}`);
+  const fromWorker = bench.server.requests[2]?.headers;
+  expect(fromWorker).toMatchObject({ 'sec-fetch-site': 'none', 'sec-fetch-mode': 'cors', 'sec-fetch-dest': 'empty' });
+  expect(fromWorker?.origin).toBeUndefined();
+  expect(fromWorker?.referer).toBeUndefined();
+  expect(bench.server.requests[1]?.headers.referer).toBe('https://it.wikipedia.org/wiki/Entropia');
   expect(bench.server.violations).toEqual([]);
 });
 

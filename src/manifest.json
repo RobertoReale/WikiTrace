@@ -3,7 +3,13 @@
   "name": "WikiTrace",
   "description": "Track, archive and map the Wikipedia, Treccani and Il Post pages you read.",
   "permissions": ["webNavigation", "tabs", "storage", "unlimitedStorage", "history", "alarms"],
-  "host_permissions": [],
+  "host_permissions": [
+    "https://*.wikipedia.org/*",
+    "https://www.wikidata.org/*",
+    "https://api.wikimedia.org/*",
+    "https://www.treccani.it/*",
+    "https://www.ilpost.it/*"
+  ],
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",

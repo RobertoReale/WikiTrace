@@ -409,7 +409,8 @@ defensively: every field may be missing. When a tab is open on the page, read it
 small content script limited to the two hosts, after checking it belongs to the current URL.
 Links between Treccani entries are stored like Wikipedia's.
 
-**Blast radius.** `src/enrich/`; the manifest gains the host permissions and the content script.
+**Blast radius.** `src/enrich/`; the manifest gains the content script (the host permissions came
+with 3.1, see `docs/decisions.md`).
 
 **Done when.** Unit tests on invented pages of the real structure cover complete, partial and
 changed structures, HTML entities in titles, and text that looks like markup. End to end: an
@@ -791,7 +792,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 2.5 Google Takeout
 - [x] 2.6 v1's data
 - [x] 2.7 Automatic top-up
-- [ ] 3.1 The enrichment queue
+- [x] 3.1 The enrichment queue
 - [ ] 3.2 Wikipedia: identity and raw topics
 - [ ] 3.3 Wikipedia: links between visited pages
 - [ ] 3.4 Treccani and Il Post

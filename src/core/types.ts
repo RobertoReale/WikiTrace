@@ -101,15 +101,31 @@ export interface Facts {
 /** The steps of enrichment (BRIEF.md section 8). */
 export type JobStep = 'wiki-meta' | 'wiki-links' | 'treccani' | 'ilpost' | 'concept' | 'topic-fallback';
 
-export type JobState = 'waiting' | 'running' | 'done' | 'failed';
+/**
+ * `failed` is final until the owner asks for a retry. There is no "running": a job taken by a
+ * worker that the browser stopped is still `waiting`, and runs again.
+ */
+export type JobState = 'waiting' | 'done' | 'failed';
 
-/** Store `jobs`, keyed by `key` and `step`: the enrichment queue. */
+/** Store `jobs`, keyed by `key` and `step`: the enrichment queue (src/background/queue.ts). */
 export interface Job {
   key: string;
   step: JobStep;
   state: JobState;
+  /** Failed tries since the job was last queued; a 429 is the server's limit, not a try. */
   attempts: number;
+  /** Not run before this time: the backoff after a failed try. */
   notBefore: number;
+  /** The host the step asks, one queue lane each. */
+  host: string;
+  /** The page's last visit: the newest pages are looked up first. */
+  lastVisit: number;
+  /** The version of the step that finished it; a newer one queues it again. */
+  version: number;
+  /** When it last finished, done or failed. */
+  doneAt?: number;
+  /** Why the last try failed, in words for the dashboard. */
+  error?: string;
 }
 
 /** Store `overrides`, keyed by `key`: the owner's topic for a page, or name for a cluster. */
