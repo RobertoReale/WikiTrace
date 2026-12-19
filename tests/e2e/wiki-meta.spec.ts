@@ -71,10 +71,11 @@ class Archive {
   }
 }
 
-/** The titles an api.php request asked about, or nothing for any other request. */
+/** The titles a `wiki-meta` request asked about, or nothing for any other request (`wiki-links`'s included). */
 function titlesAsked(request: LoggedRequest): string[] {
   const url = new URL(request.path, `https://${request.host}`);
-  return url.pathname === '/w/api.php' ? (url.searchParams.get('titles') ?? '').split('|') : [];
+  if (url.pathname !== '/w/api.php' || url.searchParams.get('prop') === 'links') return [];
+  return (url.searchParams.get('titles') ?? '').split('|');
 }
 
 test('visiting a redirect and its target ends as one page with both visits', async ({ bench, context, extensionId }) => {

@@ -310,6 +310,14 @@ otherwise, becomes an alias of the page's own key through `mergePages`, so its v
 target's. A namespace other than 0 makes the page `other`; a title that does not exist gets facts
 with status `missing` and is not asked about again.
 
+The second, `wiki-links`, asks for the links of one visited article at a time (`prop=links` in
+namespace 0, 500 per call, continued) and saves them in `facts` as `linkHashes`, hashed the same
+way. A long article takes several calls; after each, the links read so far and the answer's
+`continue` are saved in `linksCursor`, so a worker the browser stops goes on from there, and
+`linkHashes` keeps the last complete list until the fetch ends. A link matches a page when its
+hash is among the page's `titleHashes` (`linksTo` in `src/core/hash.ts`): a link written through
+a redirect matches the redirect's target, and the same title in another language matches nothing.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

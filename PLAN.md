@@ -794,7 +794,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 2.7 Automatic top-up
 - [x] 3.1 The enrichment queue
 - [x] 3.2 Wikipedia: identity and raw topics
-- [ ] 3.3 Wikipedia: links between visited pages
+- [x] 3.3 Wikipedia: links between visited pages
 - [ ] 3.4 Treccani and Il Post
 - [ ] 3.5 Subjects across sites
 - [ ] 3.6 Topics
