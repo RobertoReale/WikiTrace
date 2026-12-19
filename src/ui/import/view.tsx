@@ -1,10 +1,12 @@
-// The Import tab: Chrome's history, previewed site by site before anything is written, imported
-// with progress and Cancel, then a report (BRIEF.md section 7.2).
+// The Import tab: Chrome's history or a Google Takeout file, previewed site by site before
+// anything is written, imported with progress and Cancel, then a report (BRIEF.md sections 7.2
+// and 7.3).
 
 import { DEFAULT_SITES } from '../../core/sites';
 import type { SiteSummary } from '../../import/history';
+import type { TakeoutScan } from '../../import/takeout';
 import { archive } from '../archive';
-import { createImportFlow, type ImportFlow, type ImportState } from './flow';
+import { createImportFlow, isTakeout, type ImportFlow, type ImportState } from './flow';
 
 let shared: ImportFlow | undefined;
 
@@ -46,10 +48,84 @@ function Intro() {
   );
 }
 
-function Preview({ flow, sites, chosen, locked }: { flow: ImportFlow; sites: readonly SiteSummary[]; chosen: readonly string[]; locked: boolean }) {
+const megabytes = (bytes: number): string => `${(bytes / (1024 * 1024)).toLocaleString('en', { maximumFractionDigits: 1 })} MB`;
+
+/** How to make the export, and the file to choose. */
+function Takeout({ flow }: { flow: ImportFlow }) {
+  return (
+    <section class="import-takeout" aria-labelledby="import-takeout-title">
+      <h3 id="import-takeout-title">Older history from Google Takeout</h3>
+      <ol>
+        <li>
+          Open{' '}
+          <a href="https://takeout.google.com/" target="_blank" rel="noreferrer">
+            takeout.google.com
+          </a>
+          , click “Deselect all”, then tick Chrome.
+        </li>
+        <li>
+          Click “All Chrome data included”, click “Deselect all” there, tick History and click OK. If a format is offered
+          for the history, choose JSON.
+        </li>
+        <li>Click “Next step”, then “Create export”. Google sends a link when the export is ready.</li>
+        <li>Download the .zip file and unzip it.</li>
+        <li>
+          Choose <code>Takeout/Chrome/History.json</code> below (older exports call it <code>BrowserHistory.json</code>).
+          It is read here, on this computer, and nothing is written before you choose the sites.
+        </li>
+      </ol>
+      <label class="import-file">
+        Takeout file{' '}
+        <input
+          type="file"
+          accept=".json,application/json"
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            // Cleared, so choosing the same file again reads it again.
+            input.value = '';
+            if (file !== undefined) void flow.startTakeout(file);
+          }}
+        />
+      </label>
+    </section>
+  );
+}
+
+/** What the reader made of a Takeout file, beyond the visits in the table. */
+function TakeoutNotes({ scan }: { scan: TakeoutScan }) {
+  const { file } = scan;
+  return (
+    <ul class="import-notes" aria-label="What the file holds">
+      <li>
+        {plural(file.entries, 'entry', 'entries')} in the file, {number(scan.other)} of other sites.
+      </li>
+      {scan.repeats > 0 && <li>{plural(scan.repeats, 'entry is', 'entries are')} no visit (reloads, frames, steps back, section jumps) and left out.</li>}
+      {file.broken > 0 && (
+        <li>
+          {plural(file.broken, 'entry', 'entries')} could not be read: no address, or no valid time. An encrypted history
+          gives entries Takeout cannot export.
+        </li>
+      )}
+      {file.ignored.map((list) => (
+        <li key={list.name}>
+          The list “{list.name}” ({plural(list.entries, 'entry', 'entries')}) is not history and was left out.
+        </li>
+      ))}
+      {!file.complete && (
+        <li>
+          The reading stopped before the end of the file ({file.problem}). The entries before that point are shown; the
+          rest could not be read.
+        </li>
+      )}
+    </ul>
+  );
+}
+
+function Preview({ flow, sites, chosen, locked, source }: { flow: ImportFlow; sites: readonly SiteSummary[]; chosen: readonly string[]; locked: boolean; source: string }) {
   return (
     <table class="import-table">
-      <caption>What Chrome's history holds, site by site</caption>
+      <caption>What {source} holds, site by site</caption>
       <thead>
         <tr>
           <th scope="col">Site</th>
@@ -115,6 +191,23 @@ function Report({ state, flow }: { state: Extract<ImportState, { step: 'done' }>
   );
 }
 
+function sourceName(scanned: Parameters<typeof isTakeout>[0]): string {
+  return isTakeout(scanned) ? 'the Takeout file' : "Chrome's history";
+}
+
+/** Scans Chrome's history again, or goes back to choose another Takeout file. */
+function AgainButton({ flow, takeout }: { flow: ImportFlow; takeout: boolean }) {
+  return takeout ? (
+    <button type="button" class="btn-secondary" onClick={() => { flow.reset(); }}>
+      Choose another file
+    </button>
+  ) : (
+    <button type="button" class="btn-secondary" onClick={() => { void flow.startScan(); }}>
+      Scan again
+    </button>
+  );
+}
+
 /** The Import tab. */
 export function ImportView() {
   const flow = dashboardFlow();
@@ -123,11 +216,14 @@ export function ImportView() {
     <div class="import">
       <Intro />
       {state.step === 'idle' && (
-        <div class="import-actions">
-          <button type="button" class="btn-primary" onClick={() => { void flow.startScan(); }}>
-            Scan Chrome's history
-          </button>
-        </div>
+        <>
+          <div class="import-actions">
+            <button type="button" class="btn-primary" onClick={() => { void flow.startScan(); }}>
+              Scan Chrome's history
+            </button>
+          </div>
+          <Takeout flow={flow} />
+        </>
       )}
       {state.step === 'scanning' && (
         <div class="import-actions" role="status">
@@ -137,17 +233,29 @@ export function ImportView() {
           </button>
         </div>
       )}
+      {state.step === 'reading' && (
+        <div class="import-actions import-progress">
+          <progress max={Math.max(1, state.total)} value={state.bytes} aria-label="Reading progress" />
+          <span role="status">
+            Reading {state.name}: {megabytes(state.bytes)} of {megabytes(state.total)}…
+          </span>
+          <button type="button" class="btn-secondary" onClick={() => { flow.cancel(); }}>
+            Cancel
+          </button>
+        </div>
+      )}
+      {state.step === 'preview' && isTakeout(state.scan) && <TakeoutNotes scan={state.scan} />}
       {state.step === 'preview' && state.scan.sites.length === 0 && (
         <div class="import-actions">
-          <p role="status">Chrome's history holds no page of the sites WikiTrace follows.</p>
-          <button type="button" class="btn-secondary" onClick={() => { void flow.startScan(); }}>
-            Scan again
-          </button>
+          <p role="status">
+            {isTakeout(state.scan) ? 'The file' : "Chrome's history"} holds no page of the sites WikiTrace follows.
+          </p>
+          <AgainButton flow={flow} takeout={isTakeout(state.scan)} />
         </div>
       )}
       {state.step === 'preview' && state.scan.sites.length > 0 && (
         <>
-          <Preview flow={flow} sites={state.scan.sites} chosen={state.chosen} locked={false} />
+          <Preview flow={flow} sites={state.scan.sites} chosen={state.chosen} locked={false} source={sourceName(state.scan)} />
           <div class="import-actions">
             <button
               type="button"
@@ -157,15 +265,13 @@ export function ImportView() {
             >
               Import the chosen sites
             </button>
-            <button type="button" class="btn-secondary" onClick={() => { void flow.startScan(); }}>
-              Scan again
-            </button>
+            <AgainButton flow={flow} takeout={isTakeout(state.scan)} />
           </div>
         </>
       )}
       {state.step === 'importing' && (
         <>
-          <Preview flow={flow} sites={state.scan.sites} chosen={state.chosen} locked />
+          <Preview flow={flow} sites={state.scan.sites} chosen={state.chosen} locked source={sourceName(state.scan)} />
           <div class="import-actions import-progress">
             <progress max={Math.max(1, state.progress.total)} value={state.progress.done} aria-label="Import progress" />
             <span role="status">
@@ -180,6 +286,16 @@ export function ImportView() {
         </>
       )}
       {state.step === 'done' && <Report state={state} flow={flow} />}
+      {state.step === 'refused' && (
+        <div class="import-failed" role="alert">
+          <p>
+            {state.name}: {state.message}
+          </p>
+          <button type="button" class="btn-secondary" onClick={() => { flow.reset(); }}>
+            Choose another file
+          </button>
+        </div>
+      )}
       {state.step === 'failed' && (
         <div class="import-failed" role="alert">
           <p>The import stopped: {state.message}</p>

@@ -395,3 +395,35 @@ button {
 .import-failed {
   border-color: var(--danger);
 }
+
+.import-takeout {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  font-size: 14px;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.import-takeout h3 {
+  font-size: 15px;
+}
+
+.import-takeout ol,
+.import-notes {
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.import-takeout a {
+  color: var(--accent-text);
+}
+
+.import-notes {
+  font-size: 14px;
+  color: var(--text2);
+}
