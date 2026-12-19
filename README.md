@@ -230,6 +230,19 @@ left out. The scan has the same shape as Chrome history's, so the same preview, 
 follow. `node scripts/takeout-memory.mjs` measures the reader's heap on a generated 200 MB file;
 it is run by hand, not by the gates.
 
+Version 1's data (`src/import/v1.ts`, BRIEF.md section 7.4) comes in two ways. The file that v1's
+Export button saves (and its older form, a bare list of pages) is chosen on the Import tab and
+goes through the same preview, `run` and report. Where v2 is installed as an update of v1, the
+service worker's `onInstalled` reads v1's `chrome.storage.local` once, deletes nothing there,
+and records that it ran in the `meta` record `v1Migration`. Each v1 page is one visit at its
+`timestamp`, coming from the page its `parentId` names; the key comes from its URL, since v1
+merged pages of two languages with the same slug. v1's `visitCount` has no times, so it is kept
+as the page's `v1Visits`, a minimum for the count shown (`displayedVisits`). A `userCategory`
+becomes the owner's override: a topic when it names one, the text otherwise. The reading list
+arrives keyed by page (by address for a page of no tracked site), and the custom sites go into
+the `meta` record `customSites`. What the archive already holds wins, so importing twice is the
+same as once, and nothing is written before the whole file is read.
+
 The dashboard (`src/ui/`, BRIEF.md section 11) is Preact with signals. Each tab has an address
 in the hash (`dashboard.html#/library`), so Back, Forward and reload keep the tab; the tabs are
 listed in `src/ui/router.ts` and their views in `src/ui/views.tsx`, where a tab not built yet
@@ -245,7 +258,7 @@ counts of pages and visits per site work that way. Colours are design tokens, CS
 the light and the dark theme in `src/ui/tokens.css`, whose text contrast a unit test checks;
 the theme follows the system unless the owner picks one in the header.
 
-The Import tab (`src/ui/import/`) puts Chrome's history and Takeout imports in the owner's
+The Import tab (`src/ui/import/`) puts Chrome's history, Takeout and v1 imports in the owner's
 hands, with short instructions for making the Takeout export. A scan, or a Takeout file read, shows
 a table per site: pages, visits, first and last visit, new visits and those already known.
 Writing starts only when the owner presses Import for the sites ticked; sites with nothing new

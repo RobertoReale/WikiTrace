@@ -1,12 +1,13 @@
-// The Import tab: Chrome's history or a Google Takeout file, previewed site by site before
-// anything is written, imported with progress and Cancel, then a report (BRIEF.md sections 7.2
-// and 7.3).
+// The Import tab: Chrome's history, a Google Takeout file or version 1's export, previewed site
+// by site before anything is written, imported with progress and Cancel, then a report (BRIEF.md
+// sections 7.2 to 7.4).
 
 import { DEFAULT_SITES } from '../../core/sites';
 import type { SiteSummary } from '../../import/history';
 import type { TakeoutScan } from '../../import/takeout';
+import type { V1Report, V1Scan } from '../../import/v1';
 import { archive } from '../archive';
-import { createImportFlow, isTakeout, type ImportFlow, type ImportState } from './flow';
+import { canImport, createImportFlow, isTakeout, isV1, type ImportFlow, type ImportScan, type ImportState } from './flow';
 
 let shared: ImportFlow | undefined;
 
@@ -92,6 +93,55 @@ function Takeout({ flow }: { flow: ImportFlow }) {
   );
 }
 
+/** Where version 1's export comes from, and the file to choose. */
+function Version1({ flow }: { flow: ImportFlow }) {
+  return (
+    <section class="import-v1" aria-labelledby="import-v1-title">
+      <h3 id="import-v1-title">Data from WikiTrace 1</h3>
+      <p>
+        In version 1's dashboard, click Export and choose the file it saves (<code>wikitrace-</code> and a date) here.
+        Its pages, reading list, custom sites and your categories come in; importing it again adds nothing.
+      </p>
+      <p class="muted">Where WikiTrace 2 was installed over version 1, its data has already come in by itself.</p>
+      <label class="import-file">
+        WikiTrace 1 file{' '}
+        <input
+          type="file"
+          accept=".json,application/json"
+          onChange={(event) => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            input.value = '';
+            if (file !== undefined) void flow.startV1(file);
+          }}
+        />
+      </label>
+    </section>
+  );
+}
+
+/** What was read from a v1 file, beyond the visits in the table. */
+function V1Notes({ scan }: { scan: V1Scan }) {
+  const { v1 } = scan;
+  return (
+    <ul class="import-notes" aria-label="What the file holds">
+      <li>
+        {plural(v1.records, 'record', 'records')} in the file
+        {v1.form === 'array' ? ", in version 1's older form: pages only" : ''}.
+      </li>
+      {v1.reading.length > 0 && <li>{plural(v1.reading.length, 'reading-list entry', 'reading-list entries')}.</li>}
+      {v1.overrides.length > 0 && <li>{plural(v1.overrides.length, 'page has', 'pages have')} a category you gave it.</li>}
+      {v1.sites.length > 0 && <li>Custom sites: {v1.sites.map((site) => site.host).join(', ')}.</li>}
+      {v1.unreadable > 0 && (
+        <li>
+          {plural(v1.unreadable, 'record', 'records')} could not be read: no address, no valid time, or a page of no site
+          WikiTrace follows.
+        </li>
+      )}
+    </ul>
+  );
+}
+
 /** What the reader made of a Takeout file, beyond the visits in the table. */
 function TakeoutNotes({ scan }: { scan: TakeoutScan }) {
   const { file } = scan;
@@ -168,6 +218,10 @@ function Preview({ flow, sites, chosen, locked, source }: { flow: ImportFlow; si
   );
 }
 
+function isV1Report(report: Extract<ImportState, { step: 'done' }>['report']): report is V1Report {
+  return 'overrides' in report;
+}
+
 function Report({ state, flow }: { state: Extract<ImportState, { step: 'done' }>; flow: ImportFlow }) {
   const { report } = state;
   return (
@@ -178,9 +232,20 @@ function Report({ state, flow }: { state: Extract<ImportState, { step: 'done' }>
         <li>Already there: {plural(report.known, 'visit', 'visits')}</li>
         <li>Skipped because removed: {plural(report.skipped, 'visit', 'visits')}</li>
         {report.invalid > 0 && <li>Not readable: {plural(report.invalid, 'visit', 'visits')}</li>}
+        {isV1Report(report) && !report.cancelled && (
+          <>
+            <li>Categories: {plural(report.overrides, 'page', 'pages')}</li>
+            <li>Reading list: {plural(report.reading, 'entry', 'entries')} added</li>
+            <li>Custom sites: {number(report.sites)} added</li>
+            <li>Version 1's visit counts: {plural(report.counts, 'page', 'pages')}</li>
+          </>
+        )}
       </ul>
       {report.cancelled && (
-        <p>What was written stays in the archive. Scan again and import to complete it.</p>
+        <p>
+          What was written stays in the archive.{' '}
+          {state.source === 'history' ? 'Scan again and import to complete it.' : 'Choose the file again and import to complete it.'}
+        </p>
       )}
       <div class="import-actions">
         <button type="button" class="btn-secondary" onClick={() => { flow.reset(); }}>
@@ -191,13 +256,13 @@ function Report({ state, flow }: { state: Extract<ImportState, { step: 'done' }>
   );
 }
 
-function sourceName(scanned: Parameters<typeof isTakeout>[0]): string {
-  return isTakeout(scanned) ? 'the Takeout file' : "Chrome's history";
+function sourceName(scanned: ImportScan): string {
+  return isTakeout(scanned) ? 'the Takeout file' : isV1(scanned) ? 'the WikiTrace 1 file' : "Chrome's history";
 }
 
-/** Scans Chrome's history again, or goes back to choose another Takeout file. */
-function AgainButton({ flow, takeout }: { flow: ImportFlow; takeout: boolean }) {
-  return takeout ? (
+/** Scans Chrome's history again, or goes back to choose another file. */
+function AgainButton({ flow, scan }: { flow: ImportFlow; scan: ImportScan }) {
+  return isTakeout(scan) || isV1(scan) ? (
     <button type="button" class="btn-secondary" onClick={() => { flow.reset(); }}>
       Choose another file
     </button>
@@ -223,6 +288,7 @@ export function ImportView() {
             </button>
           </div>
           <Takeout flow={flow} />
+          <Version1 flow={flow} />
         </>
       )}
       {state.step === 'scanning' && (
@@ -245,12 +311,18 @@ export function ImportView() {
         </div>
       )}
       {state.step === 'preview' && isTakeout(state.scan) && <TakeoutNotes scan={state.scan} />}
+      {state.step === 'preview' && isV1(state.scan) && <V1Notes scan={state.scan} />}
       {state.step === 'preview' && state.scan.sites.length === 0 && (
         <div class="import-actions">
           <p role="status">
-            {isTakeout(state.scan) ? 'The file' : "Chrome's history"} holds no page of the sites WikiTrace follows.
+            {isTakeout(state.scan) || isV1(state.scan) ? 'The file' : "Chrome's history"} holds no page of the sites WikiTrace follows.
           </p>
-          <AgainButton flow={flow} takeout={isTakeout(state.scan)} />
+          {canImport(state.scan, state.chosen) && (
+            <button type="button" class="btn-primary" onClick={() => { void flow.startImport(); }}>
+              Import the rest
+            </button>
+          )}
+          <AgainButton flow={flow} scan={state.scan} />
         </div>
       )}
       {state.step === 'preview' && state.scan.sites.length > 0 && (
@@ -260,12 +332,12 @@ export function ImportView() {
             <button
               type="button"
               class="btn-primary"
-              disabled={state.chosen.length === 0}
+              disabled={!canImport(state.scan, state.chosen)}
               onClick={() => { void flow.startImport(); }}
             >
               Import the chosen sites
             </button>
-            <AgainButton flow={flow} takeout={isTakeout(state.scan)} />
+            <AgainButton flow={flow} scan={state.scan} />
           </div>
         </>
       )}
