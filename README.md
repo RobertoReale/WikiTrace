@@ -318,6 +318,21 @@ way. A long article takes several calls; after each, the links read so far and t
 hash is among the page's `titleHashes` (`linksTo` in `src/core/hash.ts`): a link written through
 a redirect matches the redirect's target, and the same title in another language matches nothing.
 
+The steps `treccani` and `ilpost` (`src/enrich/treccani.ts`, `src/enrich/ilpost.ts`) read one
+visited Treccani entry or Il Post article at a time from the `__NEXT_DATA__` its page embeds,
+extracted from the HTML as text by `src/enrich/nextdata.ts` (the service worker has no DOM
+parser), skipping comments and the text of other scripts. Every field may be missing. A Treccani
+entry gives its headword, its work, its categories (`cat1` and `cat2`), its tags and the entries
+its text links to, stored like Wikipedia's links: 53-bit hashes of the linked entry's key, matched
+against the key's hash in that entry's `titleHashes`. An Il Post article gives its headline (from
+the page's head), its main category and its tags. The site's title also becomes the page's title
+by the rule of `recordVisits`. A page that answers 404 gets facts with status `missing`; a page
+without the data in the structure these readers know fails, with a Retry. When a tab shows the
+page, the content script `tab-reader.js` (on `www.treccani.it` and `www.ilpost.it` only) hands its
+`__NEXT_DATA__` to the service worker instead of a fetch, which is used only if the route the data
+was made for (`page` with `query` put in) is the tab's own address: a page that moved on with
+`pushState` keeps the first page's data, and the new page is fetched.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

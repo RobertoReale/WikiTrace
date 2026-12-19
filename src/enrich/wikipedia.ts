@@ -292,8 +292,11 @@ function askable(title: string): boolean {
   return title.trim() !== '' && !title.includes('|');
 }
 
-/** Facts no step has written yet; `version` is `wiki-meta`'s, 0 until it has run. */
-function emptyFacts(key: string): Facts {
+/**
+ * Facts no step has written yet. `version` belongs to the step that reads the page itself
+ * (`wiki-meta`, `treccani`, `ilpost`), 0 until it has run.
+ */
+export function emptyFacts(key: string): Facts {
   return {
     key,
     rawTopics: {},

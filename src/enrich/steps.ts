@@ -5,6 +5,9 @@
 import type { Job, JobStep, Page } from '../core/types';
 import type { ArchiveDb } from '../db/index';
 import type { EnrichRequest, HttpResult } from './http';
+import { ilPost } from './ilpost';
+import type { TabPage } from './tab-page';
+import { treccani } from './treccani';
 import { wikiLinks, wikiMeta } from './wikipedia';
 
 /** What became of one job. */
@@ -26,6 +29,11 @@ export interface StepContext {
   /** Aborted when lookups are turned off or the worker's slice is cut short. */
   signal: AbortSignal;
   now(): number;
+  /**
+   * The page of `key` as an open tab shows it (`tabs.ts`), so that it need not be fetched; left
+   * out where there are no tabs, as in unit tests.
+   */
+  readTab?(key: string): Promise<TabPage | undefined>;
 }
 
 export interface Step {
@@ -47,4 +55,4 @@ export interface Step {
 }
 
 /** The steps the queue runs; each task of phase 3 adds its own. */
-export const STEPS: readonly Step[] = [wikiMeta, wikiLinks];
+export const STEPS: readonly Step[] = [wikiMeta, wikiLinks, treccani, ilPost];

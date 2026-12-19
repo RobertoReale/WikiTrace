@@ -40,6 +40,8 @@ for (const browser of BROWSERS) {
       { in: join(src, 'ui', 'dashboard.tsx'), out: 'dashboard' },
       // The Takeout reader runs in a worker of the dashboard, from a file of its own.
       { in: join(src, 'import', 'takeout-worker.ts'), out: 'takeout-worker' },
+      // The content script that reads Treccani and Il Post pages in their tabs.
+      { in: join(src, 'enrich', 'tab-reader.ts'), out: 'tab-reader' },
       // The design tokens are bundled into the stylesheet by its @import.
       { in: join(src, 'ui', 'dashboard.css'), out: 'dashboard' },
     ],

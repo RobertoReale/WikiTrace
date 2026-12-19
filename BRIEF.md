@@ -193,7 +193,7 @@ Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 | `pages` | `key` (section 6) | `site`, `kind` (`article` / `other`), `url`, `title`, `lang?`, `firstVisit`, `lastVisit`, `visitCount` |
 | `visits` | auto | `page`, `time` (ms), `until?` (ms), `from?` (page key), `how` (`link`, `newtab`, `typed`, `other`), `source` (`live`, `history`, `takeout`, `v1`, `manual`). Unique index on `[page, time]` |
 | `aliases` | alias key | the canonical key it resolves to |
-| `facts` | `key` | enrichment: `qid?`, `description?`, `rawTopics`, `categories`, `tags`, `concepts`, `linkHashes`, `titleHashes`, `linksCursor?` (a fetch of the links still under way), `status`, `fetchedAt`, `version` |
+| `facts` | `key` | enrichment: `qid?`, `description?`, `title?` and `work?` (as Treccani or Il Post write them), `rawTopics`, `categories`, `tags`, `concepts`, `linkHashes`, `titleHashes`, `linksCursor?` (a fetch of the links still under way), `status`, `fetchedAt`, `version` |
 | `jobs` | `key` + step | enrichment queue: `state`, `attempts`, `notBefore`, `host`, `lastVisit`, `version` |
 | `overrides` | `key` | the owner's topic for a page; the owner's name for a cluster |
 | `removed` | `key` | when the owner removed the page |
@@ -475,6 +475,9 @@ Opening and closing the graph 20 times must not grow the heap by more than 20 %.
 - `host_permissions`: `*.wikipedia.org`, `www.wikidata.org`, `api.wikimedia.org`,
   `www.treccani.it`, `www.ilpost.it`, `api.github.com`, `gist.githubusercontent.com`. v1's
   `<all_urls>` goes away: custom sites need only `webNavigation` and `tabs`.
+- One content script, on `www.treccani.it` and `www.ilpost.it` only, which hands a page's
+  `__NEXT_DATA__` to the service worker when asked, so that a page open in a tab is not fetched
+  again (section 8). It never changes the page.
 - Page content and titles are untrusted text: never inserted as HTML.
 
 ## 15. Tests

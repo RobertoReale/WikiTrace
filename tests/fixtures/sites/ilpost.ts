@@ -1,13 +1,18 @@
 // www.ilpost.it: articles at /<yyyy>/<mm>/<dd>/<slug>/ whose `__NEXT_DATA__` has the structure
 // of BRIEF.md section 3: `props.pageProps.data.data.main.data.main_category` and
-// `props.pageProps.data.data.taxonomy_info.data[]`.
+// `props.pageProps.data.data.taxonomy_info.data[]`. An article address the fixture does not have
+// is answered 404, as the real site answers one that does not exist: generated histories visit
+// such articles, and enrichment asks for them.
 
 import { ilPostArticles } from './corpus';
-import { UnknownRequest, escapeHtml, html, nextData, type Site } from './site';
+import { UnknownRequest, escapeHtml, html, nextData, notFound, type Site } from './site';
+
+const ARTICLE = /^\/\d{4}\/\d{2}\/\d{2}\/[^/]+\/$/;
 
 export const ilPostSite: Site = (request) => {
   const { pathname } = request.url;
   const article = ilPostArticles.find((candidate) => candidate.path === pathname);
+  if (article === undefined && ARTICLE.test(pathname)) return notFound();
   if (article === undefined) throw new UnknownRequest('no such article in the fixture');
   const data = {
     props: {

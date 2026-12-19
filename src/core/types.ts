@@ -99,6 +99,10 @@ export interface Facts {
   /** The Wikidata item: pages with the same one are one subject. */
   qid?: string;
   description?: string;
+  /** The page's title as its site writes it: Treccani's headword, Il Post's headline. */
+  title?: string;
+  /** The Treccani work the entry belongs to (`opera`), such as "Enciclopedia Italiana". */
+  work?: string;
   /** Wikimedia's article topics, by upstream name, with a score from 0 to 1. */
   rawTopics: Record<string, number>;
   /** Il Post's main category, Treccani's `cat1` and `cat2`. */

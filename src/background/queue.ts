@@ -13,6 +13,8 @@ import { isWakeMessage } from '../db/jobs';
 import { loadSettings } from '../db/settings';
 import { allowedUrl, isAllowedHost, NotAllowedError, send as sendRequest, spacingOf, type EnrichRequest, type HttpResult } from '../enrich/http';
 import { STEPS, type JobOutcome, type Step, type StepContext } from '../enrich/steps';
+import type { TabPage } from '../enrich/tab-page';
+import { readTab as readOpenTab } from '../enrich/tabs';
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -361,6 +363,8 @@ export interface SliceOptions {
   length?: number;
   /** Aborted: the slice stops at once and leaves its jobs as they are. */
   signal?: AbortSignal;
+  /** Reads a page from a tab where it is open (`src/enrich/tabs.ts`); none in unit tests. */
+  readTab?: (key: string) => Promise<TabPage | undefined>;
 }
 
 export interface SliceResult {
@@ -375,7 +379,7 @@ export interface SliceResult {
  * due before it does. Turning lookups off stops it at once, a request in flight included.
  */
 export async function runSlice(db: ArchiveDb, options: SliceOptions = {}): Promise<SliceResult> {
-  const { steps = STEPS, clock = realClock, send = sendThroughHttp, length = SLICE, signal: outer } = options;
+  const { steps = STEPS, clock = realClock, send = sendThroughHttp, length = SLICE, signal: outer, readTab } = options;
   if (!(await loadSettings(db)).lookups) return { next: undefined, off: true };
   if (steps.length === 0) return { next: undefined, off: false };
 
@@ -419,6 +423,7 @@ export async function runSlice(db: ArchiveDb, options: SliceOptions = {}): Promi
 
   const runJobs = async (host: string, step: Step, jobs: Job[]): Promise<void> => {
     const context: StepContext = { db, signal, now: () => clock.now(), request: (wanted) => request(host, wanted) };
+    if (readTab !== undefined) context.readTab = readTab;
     let outcomes: ReadonlyMap<string, JobOutcome>;
     try {
       outcomes = await step.run(jobs, context);
@@ -521,7 +526,7 @@ export function runQueue(steps: readonly Step[] = STEPS): Promise<void> {
         again = false;
         // If the browser stops this worker in the middle, the alarm starts the next one.
         await chrome.alarms.create(QUEUE_ALARM, { when: Date.now() + WATCHDOG });
-        const result = await runSlice(db, { steps });
+        const result = await runSlice(db, { steps, readTab: readOpenTab });
         if (result.off) {
           // Turning lookups on again wakes the queue (src/ui/enrich-status.tsx).
           await chrome.alarms.clear(QUEUE_ALARM);

@@ -36,6 +36,11 @@ export function json(value: unknown, headers: Record<string, string> = {}): Fixt
   };
 }
 
+/** The page a site answers for an address of the right form that names nothing it has. */
+export function notFound(): FixtureResponse {
+  return html('<!DOCTYPE html>\n<html lang="it"><head><meta charset="utf-8"><title>Pagina non trovata</title><link rel="icon" href="data:,"></head><body><h1>404</h1></body></html>\n', 404);
+}
+
 export function redirect(status: 301 | 308, location: string): FixtureResponse {
   return { status, headers: { Location: location } };
 }

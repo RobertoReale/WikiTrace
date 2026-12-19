@@ -45,6 +45,15 @@ export function titleHash(lang: string, title: string): number {
   return cyrb53(`${lang}\n${normalizeWikiTitle(title)}`);
 }
 
+/**
+ * The hash of a page by its canonical key, for sites whose links name a page by its address
+ * (Treccani): a link matches a page when both give the same key. A key holds a `:` and never a
+ * line break, so it never hashes the text a Wikipedia title does.
+ */
+export function keyHash(key: string): number {
+  return cyrb53(key);
+}
+
 /** Hashes sorted ascending, without repeats: the form `linkHashes` and `titleHashes` are kept in. */
 export function sortedHashes(hashes: Iterable<number>): Float64Array {
   return Float64Array.from(new Set(hashes)).sort();
