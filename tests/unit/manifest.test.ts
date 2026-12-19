@@ -34,10 +34,10 @@ describe('manifestFor', () => {
     }
   });
 
-  it('asks only for the permissions live tracking needs, and no host: each later task adds its own', () => {
+  it('asks only for the permissions live tracking and the history import need, and no host: each later task adds its own', () => {
     for (const browser of ['chrome', 'firefox'] as const) {
       const manifest = manifestFor(source, browser, '2.0.0');
-      expect(manifest['permissions']).toEqual(['webNavigation', 'tabs', 'storage', 'unlimitedStorage']);
+      expect(manifest['permissions']).toEqual(['webNavigation', 'tabs', 'storage', 'unlimitedStorage', 'history']);
       expect(manifest['host_permissions']).toEqual([]);
     }
   });

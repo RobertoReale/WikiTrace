@@ -201,7 +201,20 @@ added to the visit when it arrives, without the site's name. The page each tab s
 `storage.session`, so a stopped service worker loses no origin. Nothing is recorded from an
 incognito window, while tracking is paused, or on a paused site: the settings (`paused`,
 `pausedSites`) are the `settings` record of the `meta` store (`src/db/settings.ts`). The
-extension asks for `webNavigation`, `tabs`, `storage` and `unlimitedStorage`.
+extension asks for `webNavigation`, `tabs`, `storage`, `unlimitedStorage` and `history`.
+
+Chrome's history (`src/import/history.ts`, BRIEF.md section 7.2) reaches back to before the
+extension was installed. `scan(chrome.history, db)` reads all of it in one `search`, keeps the
+addresses of tracked sites, reads their visits 50 addresses at a time, and returns a preview per
+site (pages, visits, first and last visit, and how many visits the archive already has or would
+skip because their page was removed, from `previewVisits`, which writes nothing). `run(db, scan,
+{ sites, signal, onProgress })` records the chosen sites oldest first, 500 visits per
+`recordVisits` call; cancelling stops after the batch being written, and running again
+completes the archive. History records more than live tracking does: steps back, section jumps
+and in-page address changes, all with the referrer of the document's load. The import skips
+what live tracking skips, so importing over live visits adds none. It also works out each
+visit's origin from the page the tab showed, and leaves out an origin it cannot be sure of.
+Visits synced from other devices are imported too.
 
 The dashboard (`src/ui/`, BRIEF.md section 11) is Preact with signals. Each tab has an address
 in the hash (`dashboard.html#/library`), so Back, Forward and reload keep the tab; the tabs are
