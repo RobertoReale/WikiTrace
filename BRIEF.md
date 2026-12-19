@@ -194,7 +194,7 @@ Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 | `visits` | auto | `page`, `time` (ms), `until?` (ms), `from?` (page key), `how` (`link`, `newtab`, `typed`, `other`), `source` (`live`, `history`, `takeout`, `v1`, `manual`). Unique index on `[page, time]` |
 | `aliases` | alias key | the canonical key it resolves to |
 | `facts` | `key` | enrichment: `qid?`, `description?`, `rawTopics`, `categories`, `tags`, `concepts`, `linkHashes`, `titleHashes`, `status`, `fetchedAt`, `version` |
-| `jobs` | `key` + step | enrichment queue: `state`, `attempts`, `notBefore` |
+| `jobs` | `key` + step | enrichment queue: `state`, `attempts`, `notBefore`, `host`, `lastVisit`, `version` |
 | `overrides` | `key` | the owner's topic for a page; the owner's name for a cluster |
 | `removed` | `key` | when the owner removed the page |
 | `reading` | `key` | title, url, category, `savedAt` |

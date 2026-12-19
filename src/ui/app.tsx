@@ -1,11 +1,13 @@
-// The dashboard's shell: the header with the archive's counts and the theme, the tabs, the view
-// of the current tab inside its own error boundary, toasts and the confirm dialog.
+// The dashboard's shell: the header with the archive's counts and the theme, the status line of
+// online lookups, the tabs, the view of the current tab inside its own error boundary, toasts and
+// the confirm dialog.
 
 import { render } from 'preact';
 import { Boundary } from './boundary';
 import { ConfirmDialog } from './confirm';
 import { COUNT_STORES, countBySite } from './counts';
 import { useArchive } from './archive';
+import { Lookups } from './lookups';
 import { currentTab, hrefOf, TABS } from './router';
 import { chooseTheme, THEME_CHOICES, themeChoice, type ThemeChoice } from './theme';
 import { Toasts } from './toasts';
@@ -74,6 +76,9 @@ function App({ views }: { views: Views }) {
         </Boundary>
         <ThemePicker />
       </header>
+      <Boundary name="Online lookups">
+        <Lookups />
+      </Boundary>
       <nav class="tabs" aria-label="Views">
         {TABS.map((t) => (
           <a key={t.id} class="tab" href={hrefOf(t.id)} aria-current={t.id === tab ? 'page' : undefined}>

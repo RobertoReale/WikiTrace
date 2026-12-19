@@ -45,8 +45,10 @@ export interface WikiTraceSchema extends DBSchema {
     key: [string, JobStep];
     value: Job;
     indexes: {
-      /** The queue: jobs in one state, the ones due first. */
+      /** Jobs in one state, the ones due first: when the queue has work next. */
       'state-notBefore': [JobState, number];
+      /** One lane of the queue: a host's jobs in one state, by the page's last visit. */
+      'state-host-lastVisit': [JobState, string, number];
     };
   };
   overrides: { key: string; value: Override };
@@ -110,7 +112,15 @@ const createStores: Migration = (db) => {
   db.createObjectStore('meta', { keyPath: 'name' });
 };
 
+/**
+ * Version 2: the queue's lanes (PLAN.md task 3.1). No version wrote a job before, and a job
+ * without the indexed fields is rewritten by the queue's next plan, so no record is touched.
+ */
+const addQueueLanes: Migration = (_db, tx) => {
+  tx.objectStore('jobs').createIndex('state-host-lastVisit', ['state', 'host', 'lastVisit']);
+};
+
 /** In order; append, never edit or reorder one that has shipped. */
-export const MIGRATIONS: readonly Migration[] = [createStores];
+export const MIGRATIONS: readonly Migration[] = [createStores, addQueueLanes];
 
 export const DB_VERSION = MIGRATIONS.length;

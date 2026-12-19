@@ -4,11 +4,13 @@
 
 import { openArchive, read } from '../db/index';
 import { migrateV1 } from '../import/v1';
+import { startQueue } from './queue';
 import { runTopUp, startTopUp } from './topup';
 import { startTracking } from './tracking';
 
 startTracking();
 startTopUp();
+startQueue();
 
 /** Whether the archive holds no page yet. */
 async function archiveIsEmpty(): Promise<boolean> {

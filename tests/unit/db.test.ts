@@ -93,11 +93,12 @@ const FACTS: Facts = {
   version: 1,
 };
 
+const lane = { host: 'it.wikipedia.org', lastVisit: 300, version: 0 };
 const JOBS: Job[] = [
-  { key: 'wiki:it:Roma', step: 'wiki-meta', state: 'waiting', attempts: 0, notBefore: 30 },
-  { key: 'wiki:it:Roma', step: 'wiki-links', state: 'waiting', attempts: 1, notBefore: 10 },
-  { key: 'wiki:en:Rome', step: 'wiki-meta', state: 'waiting', attempts: 0, notBefore: 99 },
-  { key: 'wiki:en:Rome', step: 'concept', state: 'failed', attempts: 5, notBefore: 1 },
+  { key: 'wiki:it:Roma', step: 'wiki-meta', state: 'waiting', attempts: 0, notBefore: 30, ...lane },
+  { key: 'wiki:it:Roma', step: 'wiki-links', state: 'waiting', attempts: 1, notBefore: 10, ...lane, lastVisit: 299 },
+  { key: 'wiki:en:Rome', step: 'wiki-meta', state: 'waiting', attempts: 0, notBefore: 99, ...lane, host: 'en.wikipedia.org', lastVisit: 100 },
+  { key: 'wiki:en:Rome', step: 'concept', state: 'failed', attempts: 5, notBefore: 1, ...lane, host: 'it.wikipedia.org', lastVisit: 100, doneAt: 1, error: 'HTTP 500' },
 ];
 
 const ALIAS: Alias = { alias: 'wiki:it:Urbe', key: 'wiki:it:Roma' };
@@ -144,7 +145,7 @@ describe('the schema', () => {
     expect([...tx.objectStore('pages').indexNames].sort()).toEqual(['lastVisit', 'site-lastVisit']);
     expect([...tx.objectStore('visits').indexNames].sort()).toEqual(['page-time', 'time']);
     expect(tx.objectStore('visits').index('page-time').unique).toBe(true);
-    expect([...tx.objectStore('jobs').indexNames]).toEqual(['state-notBefore']);
+    expect([...tx.objectStore('jobs').indexNames].sort()).toEqual(['state-host-lastVisit', 'state-notBefore']);
     await tx.done;
   });
 });
@@ -292,8 +293,11 @@ describe('transactions', () => {
   });
 });
 
-/** A test version 2: a new index, and a field computed for every page by a cursor. */
-const toVersion2: Migration = async (_db, tx) => {
+/** The version after today's, which the tests below add. */
+const NEXT = DB_VERSION + 1;
+
+/** A test next version: a new index, and a field computed for every page by a cursor. */
+const toNext: Migration = async (_db, tx) => {
   tx.objectStore('visits').createIndex('source', 'source');
   let cursor = await tx.objectStore('pages').openCursor();
   while (cursor) {
@@ -304,16 +308,34 @@ const toVersion2: Migration = async (_db, tx) => {
 };
 
 describe('migrations', () => {
-  it('take an archive from version 1 to a version 2 and keep every record', async () => {
-    const { db: v1, name } = await fresh(MIGRATIONS);
+  it('take an archive from version 1, as the first preview wrote it, to today and keep every record, with the queue lanes', async () => {
+    const { db: v1, name } = await fresh(MIGRATIONS.slice(0, 1));
     expect(v1.version).toBe(1);
     await seed(v1);
     const before = await dump(v1);
     v1.close();
 
-    const { db: v2 } = await fresh([...MIGRATIONS, toVersion2], name);
-    expect(v2.version).toBe(2);
-    expect(await v2.get('meta', 'schemaVersion')).toEqual({ name: 'schemaVersion', value: 2 });
+    const { db: today } = await fresh(MIGRATIONS, name);
+    expect(today.version).toBe(DB_VERSION);
+    const schemaVersion = { name: 'schemaVersion', value: DB_VERSION };
+    const meta = (before['meta'] as { name: string }[]).map((m) => (m.name === schemaVersion.name ? schemaVersion : m));
+    expect(await dump(today)).toEqual({ ...before, meta });
+    // The lane of one host, the oldest last visit first.
+    const range = IDBKeyRange.bound(['waiting', 'it.wikipedia.org', -Infinity], ['waiting', 'it.wikipedia.org', Infinity]);
+    const lane = await today.getAllFromIndex('jobs', 'state-host-lastVisit', range);
+    expect(lane.map((j) => j.step)).toEqual(['wiki-links', 'wiki-meta']);
+  });
+
+  it('take an archive from today to a next version and keep every record', async () => {
+    const { db: v1, name } = await fresh(MIGRATIONS);
+    expect(v1.version).toBe(DB_VERSION);
+    await seed(v1);
+    const before = await dump(v1);
+    v1.close();
+
+    const { db: v2 } = await fresh([...MIGRATIONS, toNext], name);
+    expect(v2.version).toBe(NEXT);
+    expect(await v2.get('meta', 'schemaVersion')).toEqual({ name: 'schemaVersion', value: NEXT });
     const after = await dump(v2);
     for (const store of STORE_NAMES) {
       if (store === 'pages' || store === 'meta') continue;
@@ -339,10 +361,10 @@ describe('migrations', () => {
     };
     const failed = openArchive({ name, migrations: [...MIGRATIONS, broken] });
     await expect(failed).rejects.toBeInstanceOf(MigrationError);
-    await expect(failed).rejects.toMatchObject({ toVersion: 2, cause: new Error('bad migration') });
+    await expect(failed).rejects.toMatchObject({ toVersion: NEXT, cause: new Error('bad migration') });
 
     const { db: again } = await fresh(MIGRATIONS, name);
-    expect(again.version).toBe(1);
+    expect(again.version).toBe(DB_VERSION);
     expect(await dump(again)).toEqual(before);
     expect([...again.transaction('visits').store.indexNames]).not.toContain('source');
   });
@@ -357,10 +379,10 @@ describe('a newer version opened beside an older one', () => {
     await seed(old);
 
     const onBlocked = vi.fn();
-    const newer = await openArchive({ name, migrations: [...MIGRATIONS, toVersion2], onBlocked });
+    const newer = await openArchive({ name, migrations: [...MIGRATIONS, toNext], onBlocked });
     open.push(newer);
 
-    expect(newer.version).toBe(2);
+    expect(newer.version).toBe(NEXT);
     expect(onClose).toHaveBeenCalledWith('versionchange');
     expect(onBlocked).not.toHaveBeenCalled();
     expect(await newer.count('visits')).toBe(VISITS.length);
@@ -373,7 +395,7 @@ describe('a newer version opened beside an older one', () => {
     (await fresh(MIGRATIONS, name)).db.close();
     // A connection without our version-change handling, as a stuck one would be.
     const stuck = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open(name, 1);
+      const request = indexedDB.open(name, DB_VERSION);
       request.onsuccess = () => {
         resolve(request.result);
       };
@@ -383,12 +405,12 @@ describe('a newer version opened beside an older one', () => {
     });
 
     const blocked = new Promise<number>((resolve) => {
-      void openArchive({ name, migrations: [...MIGRATIONS, toVersion2], onBlocked: resolve }).then((db) => open.push(db));
+      void openArchive({ name, migrations: [...MIGRATIONS, toNext], onBlocked: resolve }).then((db) => open.push(db));
     });
-    expect(await blocked).toBe(2);
+    expect(await blocked).toBe(NEXT);
     stuck.close();
 
-    const { db } = await fresh([...MIGRATIONS, toVersion2], name);
-    expect(db.version).toBe(2);
+    const { db } = await fresh([...MIGRATIONS, toNext], name);
+    expect(db.version).toBe(NEXT);
   });
 });

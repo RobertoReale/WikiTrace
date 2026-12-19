@@ -92,6 +92,35 @@ body {
   font-size: 12px;
 }
 
+/* The status line of online lookups, under the header. */
+.lookups {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 6px 20px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text2);
+  font-size: 12px;
+}
+
+.lookups-switch {
+  color: var(--text);
+}
+
+.lookups-failed {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.lookups-details ul {
+  margin: 4px 0 0 18px;
+}
+
+.lookups-title {
+  color: var(--text);
+}
+
 select {
   padding: 3px 6px;
   background: var(--bg1);

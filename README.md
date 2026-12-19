@@ -282,6 +282,24 @@ added. When
 the extension is installed with an empty archive, the dashboard opens on this tab
 (`dashboard.html#/import`).
 
+Enrichment (BRIEF.md section 8) runs through the queue in `src/background/queue.ts`. Its jobs, one
+per page and step, are in the `jobs` store; the steps are listed in `src/enrich/steps.ts`, empty
+until tasks 3.2 to 3.6 add theirs. Each host is a lane: one request at a time, at least 1 s after
+the end of the previous one for Wikimedia and 3 s for Treccani and Il Post, the newest visits
+first. A 429 or 503 pauses the host for its `Retry-After`, or from 30 s doubling up to a day, and
+costs the job no attempt; any other failure is tried again after 30 s, doubling, and fails for
+good after 6 tries. Each host's last request and pause are in the `meta` record
+`enrich-host:<host>`, so a new service worker keeps the spacing of the one before. The queue
+works in slices of 20 s; the alarm `enrich` starts the next one, wakes a worker the browser
+stopped in the middle, and every 30 minutes looks for pages imported while the worker slept. A
+step's `version` raised makes it run again over the pages it finished. `src/enrich/http.ts` is the
+only file that calls `fetch` for enrichment (a unit test fails if another one does): HTTPS to the
+allow-list of hosts, which the manifest's `host_permissions` repeat, no cookies, no referrer, and
+Wikimedia's `Api-User-Agent` naming this project. Under the header, the dashboard's status line
+has the switch "Look pages up online" (setting `lookups`, which stops the queue at once, a request
+in flight included), says how many pages are waiting, and lists the lookups that failed, with
+Retry.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---
