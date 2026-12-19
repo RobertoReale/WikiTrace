@@ -213,3 +213,43 @@ test('a toast shows its message and runs its action; the confirm dialog answers 
   await expect(dialog).toBeHidden();
   await expect.poll(answers).toEqual([true, false, false]);
 });
+
+test('a question asked before the dialog has closed from the last answer stays open until it is answered', async ({ context, extensionId }) => {
+  const page = await openDashboard(context, extensionId);
+  await page.evaluate(await harnessBundle());
+  const first = page.getByRole('dialog', { name: 'Remove this page?' });
+  const second = page.getByRole('dialog', { name: 'Delete everything?' });
+  const answers = () => page.evaluate(() => (globalThis as unknown as Global).dashboardHarness.answers);
+
+  await page.evaluate(() => {
+    (globalThis as unknown as Global).dashboardHarness.confirm({ title: 'Remove this page?', message: 'It leaves the graph.', confirm: 'Remove' });
+  });
+  await expect(first).toBeVisible();
+  // The answer and the next question within one task, before the dialog's effect closes it after
+  // the next frame: what a fast caller, or a page whose frames are late, does. Closing it then
+  // fires `close` as a later task, when the second question is already showing.
+  await page.evaluate(async () => {
+    const settle = async (): Promise<void> => {
+      for (let i = 0; i < 10; i++) await Promise.resolve();
+    };
+    const button = [...document.querySelectorAll<HTMLButtonElement>('dialog.confirm button')].find((b) => b.textContent === 'Remove');
+    button?.click();
+    await settle();
+    (globalThis as unknown as Global).dashboardHarness.confirm({
+      title: 'Delete everything?',
+      message: 'Every page and visit is deleted from this browser.',
+      confirm: 'Delete everything',
+      danger: true,
+    });
+    await settle();
+  });
+  await expect.poll(answers).toEqual([true]);
+  await expect(second).toBeVisible();
+  // Still open after the late `close` of the first question has had every chance to arrive.
+  await page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 200)));
+  await expect(second).toBeVisible();
+  expect(await answers()).toEqual([true]);
+  await second.getByRole('button', { name: 'Delete everything' }).click();
+  await expect(second).toBeHidden();
+  await expect.poll(answers).toEqual([true, true]);
+});

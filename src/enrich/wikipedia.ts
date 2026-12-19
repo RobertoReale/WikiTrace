@@ -379,7 +379,17 @@ async function save(learnt: readonly Learnt[], lang: string, context: StepContex
     for (const [target, items] of byTarget) {
       const page = items[0]?.page;
       const asked = items.map((item) => item.asked);
-      await facts.put(factsOf(await facts.get(target), target, lang, page, asked, now));
+      const saved = factsOf(await facts.get(target), target, lang, page, asked, now);
+      await facts.put(saved);
+      // A page without topics needs `topic-fallback`, which may have run before this step did.
+      if (saved.status !== 'missing' && Object.keys(saved.rawTopics).length === 0) {
+        const fallback = await jobs.get([target, 'topic-fallback']);
+        if (fallback !== undefined && fallback.state !== 'waiting') {
+          const again: Job = { ...fallback, state: 'waiting', attempts: 0, notBefore: 0 };
+          delete again.error;
+          await jobs.put(again);
+        }
+      }
       const aliases = items.filter((item) => item.job.key !== target);
       for (const { job } of aliases) await facts.delete(job.key);
       const [first] = aliases;

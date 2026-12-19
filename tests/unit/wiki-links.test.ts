@@ -270,11 +270,15 @@ describe('wiki-links', () => {
     await runSlice(db, { steps: STEPS, clock, send });
     expect(urls.map((url) => new URL(url).searchParams.get('prop')?.split('|')[0])).toEqual(['cirrusdoc', 'links', 'links']);
     const jobs = await read(db, ['jobs'], (tx) => tx.objectStore('jobs').getAll());
-    expect(jobs.map((j) => [j.key, j.step, j.state]).sort()).toEqual([
-      [key('it', 'Calore'), 'wiki-links', 'done'],
-      [key('it', 'Calore'), 'wiki-meta', 'done'],
-      [key('it', 'Entropia'), 'wiki-links', 'done'],
-      [key('it', 'Entropia'), 'wiki-meta', 'done'],
+    // The answers give no topics and no Wikidata id: `topic-fallback` (task 3.6) moved both pages
+    // to the topic model's lane, which the next slice runs.
+    expect(jobs.map((j) => [j.key, j.step, j.state, j.host]).sort()).toEqual([
+      [key('it', 'Calore'), 'topic-fallback', 'waiting', 'api.wikimedia.org'],
+      [key('it', 'Calore'), 'wiki-links', 'done', 'it.wikipedia.org'],
+      [key('it', 'Calore'), 'wiki-meta', 'done', 'it.wikipedia.org'],
+      [key('it', 'Entropia'), 'topic-fallback', 'waiting', 'api.wikimedia.org'],
+      [key('it', 'Entropia'), 'wiki-links', 'done', 'it.wikipedia.org'],
+      [key('it', 'Entropia'), 'wiki-meta', 'done', 'it.wikipedia.org'],
     ]);
     const entropia = await factsOf(db, key('it', 'Entropia'));
     const calore = await factsOf(db, key('it', 'Calore'));
