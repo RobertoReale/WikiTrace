@@ -15,18 +15,22 @@ import {
   Resolver,
   resolveKey,
   samePage,
+  type IdentifiedBatch,
   type Observation,
   type RecordCounts,
   type TitleCandidate,
   type VisitInput,
+  type VisitPlan,
 } from '../core/visits';
-import { write, type ArchiveDb } from './index';
+import { read, write, type ArchiveDb } from './index';
 import type { WikiTraceSchema } from './schema';
 
 export type { RecordCounts, VisitInput } from '../core/visits';
 
-// Helpers take any read-write transaction; each asks only for stores its caller opened.
+// Helpers take any read-write transaction; each asks only for stores its caller opened. Those
+// that only read take a read-only one too.
 type Tx = IDBPTransaction<WikiTraceSchema, ArrayLike<StoreNames<WikiTraceSchema>>, 'readwrite'>;
+type ReadTx = IDBPTransaction<WikiTraceSchema, ArrayLike<StoreNames<WikiTraceSchema>>, IDBTransactionMode>;
 
 export interface RecordOptions {
   /** The owner's added sites, whose pages are recorded too. */
@@ -45,19 +49,35 @@ export async function recordVisits(db: ArchiveDb, inputs: readonly VisitInput[],
   const batch = identifyVisits(inputs, custom);
   if (batch.reports.length === 0) return { added: 0, known: 0, skipped: 0, invalid: batch.invalid };
   return write(db, RECORD_STORES, async (tx) => {
-    const aliases = await loadAliases(tx, keysNamed(batch));
-    const resolver = new Resolver(aliases, custom);
-    const named = new Set(batch.reports.map((report) => report.identity.key));
-    const keys = new Set([...named].map((key) => resolver.key(key)));
-    const [pages, visits, removed] = await Promise.all([
-      loadPages(tx, keys),
-      loadVisits(tx, keys),
-      loadRemoved(tx, new Set([...named, ...keys])),
-    ]);
-    const plan = planVisits(batch, { aliases, pages, visits, removed }, custom);
+    const plan = await planBatch(tx, batch, custom);
     await apply(tx, plan.deleted, plan.put, plan.pages);
     return plan.counts;
   });
+}
+
+/**
+ * What `recordVisits` would say of a batch now, without writing anything: an importer's preview
+ * of how many of its visits the archive already has, or would skip because their page was removed.
+ */
+export async function previewVisits(db: ArchiveDb, inputs: readonly VisitInput[], options: RecordOptions = {}): Promise<RecordCounts> {
+  const custom = options.custom ?? [];
+  const batch = identifyVisits(inputs, custom);
+  if (batch.reports.length === 0) return { added: 0, known: 0, skipped: 0, invalid: batch.invalid };
+  return read(db, RECORD_STORES, async (tx) => (await planBatch(tx, batch, custom)).counts);
+}
+
+/** Reads what the batch touches and plans its writes. */
+async function planBatch(tx: ReadTx, batch: IdentifiedBatch, custom: readonly CustomSite[]): Promise<VisitPlan> {
+  const aliases = await loadAliases(tx, keysNamed(batch));
+  const resolver = new Resolver(aliases, custom);
+  const named = new Set(batch.reports.map((report) => report.identity.key));
+  const keys = new Set([...named].map((key) => resolver.key(key)));
+  const [pages, visits, removed] = await Promise.all([
+    loadPages(tx, keys),
+    loadVisits(tx, keys),
+    loadRemoved(tx, new Set([...named, ...keys])),
+  ]);
+  return planVisits(batch, { aliases, pages, visits, removed }, custom);
 }
 
 /** What `removePage` took away, for `undoRemove`. */
@@ -212,7 +232,7 @@ export async function mergePages(db: ArchiveDb, alias: string, key: string, opti
 const WHOLE_STORE = 64;
 
 /** Alias records for `keys` and for the keys they lead to, following chains. */
-async function loadAliases(tx: Tx, keys: readonly string[]): Promise<Map<string, string>> {
+async function loadAliases(tx: ReadTx, keys: readonly string[]): Promise<Map<string, string>> {
   if (keys.length > WHOLE_STORE) {
     const all = await tx.objectStore('aliases').getAll();
     return new Map(all.map((record) => [record.alias, record.key]));
@@ -235,7 +255,7 @@ async function loadAliases(tx: Tx, keys: readonly string[]): Promise<Map<string,
   return aliases;
 }
 
-async function loadPages(tx: Tx, keys: ReadonlySet<string>): Promise<Map<string, Page>> {
+async function loadPages(tx: ReadTx, keys: ReadonlySet<string>): Promise<Map<string, Page>> {
   const list = [...keys];
   const pages = await Promise.all(list.map((key) => tx.objectStore('pages').get(key)));
   const map = new Map<string, Page>();
@@ -247,17 +267,17 @@ async function loadPages(tx: Tx, keys: ReadonlySet<string>): Promise<Map<string,
 }
 
 /** Every visit of one page, in time order. */
-function visitsOf(tx: Tx, key: string): Promise<Visit[]> {
+function visitsOf(tx: ReadTx, key: string): Promise<Visit[]> {
   return tx.objectStore('visits').index('page-time').getAll(IDBKeyRange.bound([key, -Infinity], [key, Infinity]));
 }
 
-async function loadVisits(tx: Tx, keys: ReadonlySet<string>): Promise<Map<string, Visit[]>> {
+async function loadVisits(tx: ReadTx, keys: ReadonlySet<string>): Promise<Map<string, Visit[]>> {
   const list = [...keys];
   const visits = await Promise.all(list.map((key) => visitsOf(tx, key)));
   return new Map(list.map((key, i) => [key, visits[i] ?? []]));
 }
 
-async function loadRemoved(tx: Tx, keys: ReadonlySet<string>): Promise<Map<string, number>> {
+async function loadRemoved(tx: ReadTx, keys: ReadonlySet<string>): Promise<Map<string, number>> {
   const records =
     keys.size > WHOLE_STORE
       ? await tx.objectStore('removed').getAll()

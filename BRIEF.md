@@ -81,6 +81,11 @@ one turns out false, record it in `docs/decisions.md`.
   For a link opened **in a new tab it is `"0"`**, with `transition: "link"`: the origin is lost.
 - A `#section` jump and a `history.pushState` each create a separate URL entry with its own
   visit.
+- Measured again in task 2.3 (docs/decisions.md): `referringVisitId` is precisely the visit that
+  loaded the document the link was followed in. So a section jump or a `pushState` refers to what
+  the document's load referred to ("0" after a typed load), and so does a link followed after the
+  back-forward cache restored the page. A step back or forward adds a visit with the transition
+  and referrer of the entry it returns to. `VisitItem` has no transition qualifiers.
 - Chrome keeps about 90 days locally (third-party sources agree; not in the official API page).
   Older visits are available only from Google Takeout, if sync was on.
 
@@ -260,8 +265,13 @@ wants every page, but the graph and the default list leave them out.
 ### 7.2 Chrome history
 
 - A single `search` call (section 3), filtered by site in our code, then `getVisits` in groups
-  of 50. Subframe and reload transitions are skipped.
-- `from` comes from `referringVisitId`, when that visit belongs to a recorded page.
+  of 50. Subframe and reload transitions are skipped, and so is what live tracking ignores:
+  a visit whose page already has an earlier visit with the same referrer (a step back, a section
+  jump), and a section address with the referrer "0" on a page already visited with "0".
+- `from` comes from `referringVisitId`, when that visit belongs to a recorded page. When another
+  visit with the same referrer came after the referrer's page was last visited, the visit is an
+  in-page change and comes from that other visit's page. A referrer history does not have gives
+  no `from`.
 - **Preview first:** pages and visits per site, the date range, how many are already known.
   The owner picks the sites and starts. Progress, Cancel, and a final report: added, already
   there, skipped because removed.
