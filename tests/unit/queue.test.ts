@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { backoff, FIRST_BACKOFF, hostMeta, MAX_ATTEMPTS, MAX_WAIT, runSlice, type Clock, type Send, type SliceResult } from '../../src/background/queue';
 import { identifyPage } from '../../src/core/keys';
 import type { Job, JobStep, Page } from '../../src/core/types';
-import { openArchive, read, type ArchiveDb } from '../../src/db/index';
+import { openArchive, read, write, type ArchiveDb } from '../../src/db/index';
 import { queueStatus, retryFailed } from '../../src/db/jobs';
 import { recordVisits, removePage } from '../../src/db/record';
 import { saveSettings } from '../../src/db/settings';
@@ -450,6 +450,41 @@ describe('resuming', () => {
     await drain(db, clock, server, [WIKI_META], 5 * SECOND);
     expect(server.calls).toHaveLength(12);
     expectSpaced(server.calls, 1000);
+  });
+});
+
+describe('a step that saves the end of its job itself', () => {
+  it('has its job left as it finds it: queued again by another step meanwhile, it runs again', async () => {
+    const db = await fresh();
+    await visit(db, [treccani(1)]);
+    const clock = new FakeClock(T0);
+    const server = new FakeServer(clock);
+    let runs = 0;
+    const saving: Step = {
+      step: 'concept',
+      version: 1,
+      host: treccaniHost,
+      async run(picked, context) {
+        runs++;
+        await context.request({ url: 'https://www.treccani.it/enciclopedia/voce-1/' });
+        await write(db, ['jobs'], async (tx) => {
+          for (const job of picked) {
+            const stored = await tx.objectStore('jobs').get([job.key, job.step]);
+            if (stored !== undefined) await tx.objectStore('jobs').put({ ...stored, state: 'done', version: 1, doneAt: clock.now() });
+          }
+        });
+        // Another step queues the job again before the queue settles this run, the first time.
+        if (runs === 1) {
+          await write(db, ['jobs'], async (tx) => {
+            for (const job of picked) await tx.objectStore('jobs').put({ ...job, state: 'waiting', attempts: 0, notBefore: 0 });
+          });
+        }
+        return new Map(picked.map((job) => [job.key, { kind: 'saved' } as const]));
+      },
+    };
+    await drain(db, clock, server, [saving]);
+    expect(runs).toBe(2);
+    expect((await jobs(db)).map((job) => job.state)).toEqual(['done']);
   });
 });
 

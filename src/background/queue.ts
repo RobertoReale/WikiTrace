@@ -323,7 +323,7 @@ async function pick(db: ArchiveDb, host: string, byName: ReadonlyMap<JobStep, St
 
 /** The job after one run of its step. */
 export function afterRun(job: Job, step: Step, outcome: JobOutcome, now: number): Job {
-  if (outcome.kind === 'done') {
+  if (outcome.kind === 'done' || outcome.kind === 'saved') {
     const done: Job = { ...job, state: 'done', attempts: 0, notBefore: 0, version: step.version, doneAt: now };
     delete done.error;
     return done;
@@ -343,6 +343,7 @@ function settle(db: ArchiveDb, step: Step, jobs: readonly Job[], outcomes: Reado
       // Retried, planned again or dropped while it ran: this run no longer answers for it.
       if (current?.state !== 'waiting') continue;
       const outcome = outcomes.get(job.key) ?? { kind: 'retry', reason: 'The lookup gave no result' };
+      if (outcome.kind === 'saved') continue;
       await store.put(afterRun(current, step, outcome, now));
     }
   });
@@ -484,6 +485,18 @@ export async function runSlice(db: ArchiveDb, options: SliceOptions = {}): Promi
     if (broken !== undefined) throw broken.error;
     if (signal.reason instanceof LookupsOff) return { next: undefined, off: true };
     const times = nexts.filter((next): next is number => next !== undefined);
+    if (!signal.aborted) {
+      // A step may queue a job for another host's lane after that lane found nothing and ended
+      // (`treccani` queues `concept` again); the next slice runs it.
+      const ended = new Set(hosts.filter((_, i) => nexts[i] === undefined));
+      for (const host of (await waitingHosts(db)).filter(isAllowedHost)) {
+        if (hosts.includes(host) && !ended.has(host)) continue;
+        const now = clock.now();
+        const picked = await pick(db, host, byName, now);
+        const due = picked.step === undefined ? picked.next : now;
+        if (due !== undefined) times.push(Math.max(due, await hostReadyAt(db, host, now)));
+      }
+    }
     return { next: times.length > 0 ? Math.min(...times) : undefined, off: false };
   } finally {
     stopWatching();

@@ -45,6 +45,8 @@ export interface WikiPageInfo {
   ns: number;
   /** The title does not exist, is not a valid title, or belongs to another wiki. */
   missing: boolean;
+  /** A disambiguation page: it lists several subjects, so it is none of them (`concept`). */
+  disambiguation: boolean;
   qid?: string;
   description?: string;
   /** Upstream topic name to score from 0 to 1; empty when `cirrusdoc` has none or is absent. */
@@ -142,16 +144,17 @@ export function readAnswer(body: string, into: WikiAnswer): Record<string, strin
   for (const entry of records(query['interwiki'])) {
     const title = text(entry['title']);
     if (title !== undefined && !into.pages.has(title)) {
-      into.pages.set(title, { title, ns: 0, missing: true, rawTopics: {}, redirects: [] });
+      into.pages.set(title, { title, ns: 0, missing: true, disambiguation: false, rawTopics: {}, redirects: [] });
     }
   }
   for (const entry of pagesOf(query)) {
     const title = text(entry['title']);
     if (title === undefined) continue;
-    const page = into.pages.get(title) ?? { title, ns: 0, missing: false, rawTopics: {}, redirects: [] };
+    const page = into.pages.get(title) ?? { title, ns: 0, missing: false, disambiguation: false, rawTopics: {}, redirects: [] };
     if (typeof entry['ns'] === 'number') page.ns = entry['ns'];
     if (flag(entry, 'missing') || flag(entry, 'invalid')) page.missing = true;
     const props = isRecord(entry['pageprops']) ? entry['pageprops'] : {};
+    if (flag(props, 'disambiguation')) page.disambiguation = true;
     const qid = text(props['wikibase_item']);
     if (qid !== undefined && QID.test(qid)) page.qid = qid;
     const description = text(entry['description']);
@@ -251,11 +254,19 @@ export function groupTitles(host: string, titles: readonly string[]): string[][]
 }
 
 /** Asks about `titles`, following `continue` until the answer is complete. */
-async function ask(host: string, titles: readonly string[], context: StepContext, into: WikiAnswer): Promise<void> {
+function ask(host: string, titles: readonly string[], context: StepContext, into: WikiAnswer): Promise<void> {
+  return askQuery((more) => queryUrl(host, titles, more), context, into);
+}
+
+/**
+ * Sends the `action=query` call `urlOf` makes, then its continuations, until the answer is
+ * complete, putting every part into `into`.
+ */
+export async function askQuery(urlOf: (more: Record<string, string>) => string, context: StepContext, into: WikiAnswer): Promise<void> {
   let more: Record<string, string> | undefined = {};
   for (let calls = 0; more !== undefined; calls++) {
     if (calls > MAX_CONTINUATIONS) throw new UnreadableAnswer('Wikipedia kept continuing its answer');
-    const result = await context.request({ url: queryUrl(host, titles, more) });
+    const result = await context.request({ url: urlOf(more) });
     if (result.kind !== 'ok') throw new Error(result.reason);
     const next = readAnswer(result.text, into);
     if (next !== undefined && JSON.stringify(next) === JSON.stringify(more)) {

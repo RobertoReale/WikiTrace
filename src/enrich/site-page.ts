@@ -96,16 +96,32 @@ export function titleAfter(page: Page, own: string, address: string): string {
   return titles.reduce((best, title) => (title < best ? title : best));
 }
 
+/** Whether the texts `concept` matches a page by (its title, its tags) may have changed. */
+function matchedTextsChanged(before: Facts | undefined, after: Facts): boolean {
+  if (before === undefined || before.version === 0 || before.status !== after.status || before.title !== after.title) return true;
+  return before.tags.length !== after.tags.length || before.tags.some((tag, i) => tag !== after.tags[i]);
+}
+
 /**
  * Saves what was read. `pages` is written only when the title changes: every write to it makes
- * the dashboard count the archive again.
+ * the dashboard count the archive again. A `concept` job that has run is queued again when the
+ * title or the tags it matched the page by may have changed (src/enrich/concepts.ts).
  */
 async function save(site: SitePage, key: string, address: string, reading: SiteReading | undefined, context: StepContext): Promise<void> {
   const { db } = context;
   const now = context.now();
-  await write(db, ['facts'], async (tx) => {
+  await write(db, ['facts', 'jobs'], async (tx) => {
     const store = tx.objectStore('facts');
-    await store.put(factsOf(await store.get(key), key, reading, site.version, now));
+    const before = await store.get(key);
+    const after = factsOf(before, key, reading, site.version, now);
+    await store.put(after);
+    if (!matchedTextsChanged(before, after)) return;
+    const jobs = tx.objectStore('jobs');
+    const concept = await jobs.get([key, 'concept']);
+    if (concept === undefined || concept.state === 'waiting') return;
+    const again: Job = { ...concept, state: 'waiting', attempts: 0, notBefore: 0 };
+    delete again.error;
+    await jobs.put(again);
   });
   const title = reading?.title;
   if (title === undefined) return;

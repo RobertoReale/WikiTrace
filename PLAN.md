@@ -796,7 +796,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 3.2 Wikipedia: identity and raw topics
 - [x] 3.3 Wikipedia: links between visited pages
 - [x] 3.4 Treccani and Il Post
-- [ ] 3.5 Subjects across sites
+- [x] 3.5 Subjects across sites
 - [ ] 3.6 Topics
 - [ ] 4.1 Subjects, edges and pruning
 - [ ] 4.2 Clusters that keep their names
