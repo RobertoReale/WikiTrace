@@ -126,8 +126,9 @@ class ImportTab {
 
   async addToHistory(urls: string[]): Promise<void> {
     await this.page.evaluate((u) => (globalThis as unknown as Global).importDriver.addToHistory(u), urls);
-    // Chromium writes history in the background.
-    await expect.poll(() => this.page.evaluate((u) => (globalThis as unknown as Global).importDriver.historyHas(u), urls), { timeout: 30_000 }).toBe(true);
+    // Chromium writes history in the background. One check of 20,000 URLs took from 8 to 33 s on
+    // a busy machine, so the wait allows several; it is not part of the import's budget.
+    await expect.poll(() => this.page.evaluate((u) => (globalThis as unknown as Global).importDriver.historyHas(u), urls), { timeout: 120_000 }).toBe(true);
   }
 
   async historyHas(urls: string[]): Promise<boolean> {

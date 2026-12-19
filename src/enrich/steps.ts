@@ -8,6 +8,7 @@ import { concept } from './concepts';
 import type { EnrichRequest, HttpResult } from './http';
 import { ilPost } from './ilpost';
 import type { TabPage } from './tab-page';
+import { topicFallback } from './topic-fallback';
 import { treccani } from './treccani';
 import { wikiLinks, wikiMeta } from './wikipedia';
 
@@ -62,4 +63,4 @@ export interface Step {
 }
 
 /** The steps the queue runs; each task of phase 3 adds its own. */
-export const STEPS: readonly Step[] = [wikiMeta, wikiLinks, treccani, ilPost, concept];
+export const STEPS: readonly Step[] = [wikiMeta, wikiLinks, treccani, ilPost, concept, topicFallback];

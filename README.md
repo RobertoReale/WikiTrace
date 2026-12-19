@@ -333,6 +333,18 @@ page, the content script `tab-reader.js` (on `www.treccani.it` and `www.ilpost.i
 was made for (`page` with `query` put in) is the tab's own address: a page that moved on with
 `pushState` keeps the first page's data, and the new page is fetched.
 
+Every page gets one topic of a closed list of eleven, or `unsorted` (`src/core/topics.ts`). The
+owner's override wins; then the page's own Wikimedia topics, the best score of at least 0.5, where
+places and biographies count only when nothing else does (a battle is history, not Europe); then
+the topic of the Wikipedia article with the same Wikidata id; then Il Post's main category or
+Treccani's categories through tables; then, in the graph, the majority of at least three
+neighbours. All 64 names of Wikimedia's taxonomy are mapped; an unknown one is logged and ignored.
+The step `topic-fallback` (`src/enrich/topic-fallback.ts`) finds topics for Wikipedia articles
+that have none: the English article of the same item (its title from Wikidata's sitelinks, its
+topics from en.wikipedia), or else Wikimedia's per-page topic model. Its job moves to the lane of
+the host each stage asks, and what it learns about an item is cached in `meta` as
+`topic-fallback:<qid>`.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

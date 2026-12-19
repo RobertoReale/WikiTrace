@@ -37,13 +37,22 @@ function answer(confirmed: boolean): void {
 
 export function ConfirmDialog() {
   const ref = useRef<HTMLDialogElement>(null);
+  /**
+   * Closes this component asked for, after an answer, whose `close` event has not arrived yet.
+   * The event comes as a later task, maybe after the next question is showing: it must not
+   * answer that one.
+   */
+  const ownCloses = useRef(0);
   const current = pending.value;
 
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     if (current && !dialog.open) dialog.showModal();
-    if (!current && dialog.open) dialog.close();
+    if (!current && dialog.open) {
+      ownCloses.current += 1;
+      dialog.close();
+    }
   }, [current]);
 
   return (
@@ -54,6 +63,10 @@ export function ConfirmDialog() {
       aria-describedby="confirm-message"
       // Escape, or the dialog closed any other way, is a "no".
       onClose={() => {
+        if (ownCloses.current > 0) {
+          ownCloses.current -= 1;
+          return;
+        }
         if (pending.value) answer(false);
       }}
     >
