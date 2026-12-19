@@ -294,7 +294,8 @@ function byTime(a: ReadVisit, b: ReadVisit): number {
   return a.time - b.time || Number(a.id) - Number(b.id) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-async function summarise(db: ArchiveDb, visits: readonly ScannedVisit[], custom: readonly CustomSite[]): Promise<SiteSummary[]> {
+/** The preview of `visits`, oldest first, site by site; shared with the Takeout import. */
+export async function summarise(db: ArchiveDb, visits: readonly ScannedVisit[], custom: readonly CustomSite[]): Promise<SiteSummary[]> {
   const bySite = new Map<string, ScannedVisit[]>();
   for (const visit of visits) {
     const list = bySite.get(visit.site);

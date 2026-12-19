@@ -6,7 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { openArchive, read, type ArchiveDb } from '../../src/db/index';
 import { recordVisits } from '../../src/db/record';
 import type { HistoryApi, HistoryVisit } from '../../src/import/history';
-import { createImportFlow } from '../../src/ui/import/flow';
+import type { TakeoutReading } from '../../src/import/takeout';
+import { readTakeoutFile } from '../../src/import/takeout-reader';
+import { createImportFlow, isTakeout } from '../../src/ui/import/flow';
 
 let counter = 0;
 const open: ArchiveDb[] = [];
@@ -164,6 +166,83 @@ describe('the import flow', () => {
     const flow = createImportFlow({ history: () => fakeHistory(WIKI), archive: () => Promise.reject(new Error('The archive could not be opened')) });
     await flow.startScan();
     expect(flow.state.value).toEqual({ step: 'failed', message: 'The archive could not be opened' });
+    flow.reset();
+    expect(flow.state.value).toEqual({ step: 'idle' });
+  });
+});
+
+describe('the import flow with a Takeout file', () => {
+  /** A Takeout file of `urls`, typed a minute apart, newest first as Takeout writes them. */
+  function takeoutFile(urls: readonly string[], name = 'History.json'): File {
+    const entries = urls.map((url, at) => ({ url, title: 'Una pagina', time_usec: (T0 + at * MINUTE) * 1000, page_transition: 'TYPED' })).reverse();
+    return new File([JSON.stringify({ 'Browser History': entries })], name, { type: 'application/json' });
+  }
+
+  /** Reads in-process, as the worker does, optionally waiting for `gate` first. */
+  function inProcess(gate?: Promise<void>): TakeoutReading {
+    return async (file, custom, options) => {
+      await gate;
+      const reading: Parameters<typeof readTakeoutFile>[1] = { custom };
+      if (options.onProgress !== undefined) reading.onProgress = options.onProgress;
+      return readTakeoutFile(file.stream(), reading);
+    };
+  }
+
+  it('reads the file into the same preview, imports the chosen sites as takeout, and reports', async () => {
+    const db = await fresh();
+    const file = takeoutFile([...WIKI, TRECCANI, 'https://www.example.com/']);
+    const flow = createImportFlow({ history: () => fakeHistory([]), archive: () => Promise.resolve(db), readTakeout: inProcess() });
+    const reading = flow.startTakeout(file);
+    expect(flow.state.value).toEqual({ step: 'reading', name: 'History.json', bytes: 0, total: file.size });
+    await reading;
+
+    const state = flow.state.value;
+    if (state.step !== 'preview' || !isTakeout(state.scan)) throw new Error(`no Takeout preview: ${state.step}`);
+    expect(state.scan.sites.map((s) => [s.site, s.pages, s.visits, s.added])).toEqual([
+      ['wikipedia', 3, 3, 3],
+      ['treccani', 1, 1, 1],
+    ]);
+    expect([state.scan.file.entries, state.scan.other]).toEqual([5, 1]);
+    expect(state.chosen).toEqual(['wikipedia', 'treccani']);
+    expect(await pageKeys(db)).toEqual([]);
+
+    flow.choose('treccani', false);
+    await flow.startImport();
+    expect(flow.state.value).toEqual({
+      step: 'done',
+      report: { added: 3, known: 0, skipped: 0, invalid: 0, cancelled: false },
+      chosen: ['wikipedia'],
+    });
+    const sources = await read(db, ['visits'], (tx) => tx.objectStore('visits').getAll());
+    expect(sources.map((visit) => visit.source)).toEqual(['takeout', 'takeout', 'takeout']);
+  });
+
+  it('refuses a file that is not Takeout with its message, and lets the owner choose another', async () => {
+    const db = await fresh();
+    const flow = createImportFlow({ history: () => fakeHistory([]), archive: () => Promise.resolve(db), readTakeout: inProcess() });
+    await flow.startTakeout(new File(['{"Bookmarks": {}}'], 'Bookmarks.json'));
+    const state = flow.state.value;
+    if (state.step !== 'refused') throw new Error(`not refused: ${state.step}`);
+    expect(state.name).toBe('Bookmarks.json');
+    expect(state.message).toMatch(/^This file is not Chrome's history from Google Takeout/);
+    flow.reset();
+    expect(flow.state.value).toEqual({ step: 'idle' });
+  });
+
+  it('Cancel while reading goes back to the start and drops the late result; a preview can be left too', async () => {
+    const db = await fresh();
+    let open = (): void => undefined;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    const flow = createImportFlow({ history: () => fakeHistory([]), archive: () => Promise.resolve(db), readTakeout: inProcess(gate) });
+    const reading = flow.startTakeout(takeoutFile(WIKI));
+    flow.cancel();
+    expect(flow.state.value).toEqual({ step: 'idle' });
+    open();
+    await reading;
+    expect(flow.state.value).toEqual({ step: 'idle' });
+
+    await flow.startTakeout(takeoutFile(WIKI));
+    expect(flow.state.value.step).toBe('preview');
     flow.reset();
     expect(flow.state.value).toEqual({ step: 'idle' });
   });

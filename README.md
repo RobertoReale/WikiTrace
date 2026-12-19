@@ -216,6 +216,20 @@ what live tracking skips, so importing over live visits adds none. It also works
 visit's origin from the page the tab showed, and leaves out an origin it cannot be sure of.
 Visits synced from other devices are imported too.
 
+Google Takeout (`src/import/takeout.ts`, BRIEF.md section 7.3) reaches further back than the 90
+days Chrome keeps. The owner exports Chrome's History as JSON and chooses
+`Takeout/Chrome/History.json` (or `BrowserHistory.json`) on the Import tab. The file is read in
+a worker (`takeout-worker.js`, built from `src/import/takeout-worker.ts`) by a streaming JSON
+reader written for this shape (`src/import/takeout-reader.ts`, no dependency), so a file of
+hundreds of megabytes is never held in memory. The reader is tolerant: it reads any top-level
+list of entries with `url` and `time_usec`, ignores fields it does not know, counts the entries
+it could not read, keeps what it read before a file breaks off, and refuses a file that is not
+Takeout's history with a message saying what to choose. Takeout has no referrer, so its visits
+have no origin; reloads, subframes and section jumps within 30 minutes of their page's visit are
+left out. The scan has the same shape as Chrome history's, so the same preview, `run` and report
+follow. `node scripts/takeout-memory.mjs` measures the reader's heap on a generated 200 MB file;
+it is run by hand, not by the gates.
+
 The dashboard (`src/ui/`, BRIEF.md section 11) is Preact with signals. Each tab has an address
 in the hash (`dashboard.html#/library`), so Back, Forward and reload keep the tab; the tabs are
 listed in `src/ui/router.ts` and their views in `src/ui/views.tsx`, where a tab not built yet
@@ -231,7 +245,8 @@ counts of pages and visits per site work that way. Colours are design tokens, CS
 the light and the dark theme in `src/ui/tokens.css`, whose text contrast a unit test checks;
 the theme follows the system unless the owner picks one in the header.
 
-The Import tab (`src/ui/import/`) puts Chrome's history import in the owner's hands. A scan shows
+The Import tab (`src/ui/import/`) puts Chrome's history and Takeout imports in the owner's
+hands, with short instructions for making the Takeout export. A scan, or a Takeout file read, shows
 a table per site: pages, visits, first and last visit, new visits and those already known.
 Writing starts only when the owner presses Import for the sites ticked; sites with nothing new
 start unticked. A progress bar and Cancel follow, and the report says what was added, what was
