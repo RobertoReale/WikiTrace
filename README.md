@@ -345,6 +345,18 @@ topics from en.wikipedia), or else Wikimedia's per-page topic model. Its job mov
 the host each stage asks, and what it learns about an item is cached in `meta` as
 `topic-fallback:<qid>`.
 
+The graph is built by `buildGraph` in `src/graph/build.ts`, a pure function for the graph worker:
+the archive and filters (period, sites, edge types) in, subjects and typed edges out, with counts
+of what was left out. A node is a subject: the pages that share a Wikidata id, on any site and in
+any language, or one page that has none; only articles are drawn. Every edge has a weight and the
+data its reason is told from: `trail` (you went from A to B, recorded or, for a link with no
+recorded origin, inferred from the most recent page within 30 minutes that links to B), `link`
+(A's article links to B, divided by the degree of both ends), `about` (an Il Post article is
+tagged with subject B) and `shared` (uncommon tags in common). Links are found by looking each
+link hash up in a map of title hashes. `link` and `shared` edges are pruned to the six heaviest
+of either end; at most 10,000 subjects and 60,000 edges are shown. Every constant is in
+`src/graph/params.ts`, and the same archive in any order gives the same graph.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

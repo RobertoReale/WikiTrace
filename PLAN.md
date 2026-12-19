@@ -798,7 +798,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 3.4 Treccani and Il Post
 - [x] 3.5 Subjects across sites
 - [x] 3.6 Topics
-- [ ] 4.1 Subjects, edges and pruning
+- [x] 4.1 Subjects, edges and pruning
 - [ ] 4.2 Clusters that keep their names
 - [ ] 4.3 Layout
 - [ ] 4.4 The graph worker

@@ -1,7 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
 /** Unit test files that assert how long something takes, against a budget of PLAN.md. */
-const TIMED = ['tests/unit/archive.test.ts'];
+const TIMED = ['tests/unit/archive.test.ts', 'tests/unit/graph-budget.test.ts'];
 
 export default defineConfig({
   test: {
