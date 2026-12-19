@@ -3,6 +3,7 @@
 // the script's first run.
 
 import { openArchive, read } from '../db/index';
+import { migrateV1 } from '../import/v1';
 import { startTracking } from './tracking';
 
 startTracking();
@@ -17,18 +18,34 @@ async function archiveIsEmpty(): Promise<boolean> {
   }
 }
 
-// On first run the dashboard opens on Import: Chrome's history is the quickest way to an archive
-// worth looking at (PLAN.md task 2.4). An extension loaded with --load-extension is "installed"
-// again at every browser start, so an archive that already holds pages means it is not the first.
+/**
+ * Imports version 1's `chrome.storage.local`, once, when v2 runs as an update of v1 (BRIEF.md
+ * section 7.4). It deletes nothing there. A failure is logged and leaves it to run again whole.
+ */
+async function migrateFromV1(): Promise<void> {
+  const db = await openArchive();
+  try {
+    await migrateV1({ get: (keys) => chrome.storage.local.get(keys) }, db);
+  } finally {
+    db.close();
+  }
+}
+
+// On an update from v1, its data comes in first. Then, on first run, the dashboard opens on
+// Import: Chrome's history is the quickest way to an archive worth looking at (PLAN.md task 2.4).
+// An extension loaded with --load-extension is "installed" again at every browser start, so an
+// archive that already holds pages means it is not the first.
 chrome.runtime.onInstalled.addListener((details) => {
-  if (details.reason !== 'install') return;
-  archiveIsEmpty().then(
-    (empty) => {
-      if (empty) void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html#/import') });
-    },
+  void (async () => {
+    try {
+      await migrateFromV1();
+    } catch (error) {
+      console.error('WikiTrace: importing version 1 data failed', error);
+    }
+    if (details.reason !== 'install') return;
     // An archive that cannot be opened is reported by the dashboard when the owner opens it.
-    () => undefined,
-  );
+    if (await archiveIsEmpty().catch(() => false)) void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html#/import') });
+  })();
 });
 
 chrome.action.onClicked.addListener(() => {

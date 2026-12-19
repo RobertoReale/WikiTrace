@@ -40,6 +40,11 @@ export interface Page {
   firstVisit: number;
   lastVisit: number;
   visitCount: number;
+  /**
+   * The visit count version 1 kept for the page, which has no times: the displayed count is at
+   * least this (`displayedVisits`). Not derived from `visits`.
+   */
+  v1Visits?: number;
 }
 
 /** Store `visits`, auto-keyed, with a unique index on `[page, time]`. */
@@ -112,6 +117,11 @@ export interface Override {
   key: string;
   topic?: TopicId;
   name?: string;
+  /**
+   * The category the owner gave the page in version 1, as typed, when it names none of the
+   * topics; when it does, it is `topic` instead.
+   */
+  category?: string;
 }
 
 /** Store `removed`, keyed by `key`: when the owner removed the page. */

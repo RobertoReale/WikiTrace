@@ -396,7 +396,8 @@ button {
   border-color: var(--danger);
 }
 
-.import-takeout {
+.import-takeout,
+.import-v1 {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -407,7 +408,8 @@ button {
   border-radius: var(--radius);
 }
 
-.import-takeout h3 {
+.import-takeout h3,
+.import-v1 h3 {
   font-size: 15px;
 }
 

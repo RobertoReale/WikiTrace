@@ -198,7 +198,10 @@ export async function mergePages(db: ArchiveDb, alias: string, key: string, opti
         urls: [],
         titles,
       });
-      const kept = new Set(result.put.flatMap((visit) => (visit.id === undefined ? [] : [visit.id])));
+      // v1 counted the two addresses as two pages, so their counts add up.
+      const v1Visits = (aliasPage?.v1Visits ?? 0) + (targetPage?.v1Visits ?? 0);
+      if (result.page && v1Visits > 0) result.page = { ...result.page, v1Visits };
+      const kept =new Set(result.put.flatMap((visit) => (visit.id === undefined ? [] : [visit.id])));
       const gone = [...targetVisits, ...aliasVisits].flatMap((visit) =>
         visit.id === undefined || kept.has(visit.id) ? [] : [visit.id],
       );

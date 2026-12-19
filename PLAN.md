@@ -789,7 +789,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 2.3 Chrome history: the engine
 - [x] 2.4 The Import page
 - [x] 2.5 Google Takeout
-- [ ] 2.6 v1's data
+- [x] 2.6 v1's data
 - [ ] 2.7 Automatic top-up
 - [ ] 3.1 The enrichment queue
 - [ ] 3.2 Wikipedia: identity and raw topics

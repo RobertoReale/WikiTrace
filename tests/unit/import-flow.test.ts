@@ -8,7 +8,7 @@ import { recordVisits } from '../../src/db/record';
 import type { HistoryApi, HistoryVisit } from '../../src/import/history';
 import type { TakeoutReading } from '../../src/import/takeout';
 import { readTakeoutFile } from '../../src/import/takeout-reader';
-import { createImportFlow, isTakeout } from '../../src/ui/import/flow';
+import { canImport, createImportFlow, isTakeout, isV1 } from '../../src/ui/import/flow';
 
 let counter = 0;
 const open: ArchiveDb[] = [];
@@ -99,6 +99,7 @@ describe('the import flow', () => {
       step: 'done',
       report: { added: 4, known: 0, skipped: 0, invalid: 0, cancelled: false },
       chosen: ['wikipedia', 'ilpost'],
+      source: 'history',
     });
     expect(await pageKeys(db)).toHaveLength(4);
     expect((await pageKeys(db)).some((key) => key.startsWith('treccani:'))).toBe(false);
@@ -212,6 +213,7 @@ describe('the import flow with a Takeout file', () => {
       step: 'done',
       report: { added: 3, known: 0, skipped: 0, invalid: 0, cancelled: false },
       chosen: ['wikipedia'],
+      source: 'takeout',
     });
     const sources = await read(db, ['visits'], (tx) => tx.objectStore('visits').getAll());
     expect(sources.map((visit) => visit.source)).toEqual(['takeout', 'takeout', 'takeout']);
@@ -245,5 +247,70 @@ describe('the import flow with a Takeout file', () => {
     expect(flow.state.value.step).toBe('preview');
     flow.reset();
     expect(flow.state.value).toEqual({ step: 'idle' });
+  });
+});
+
+describe('the import flow with a WikiTrace 1 file', () => {
+  /** A small v1 export: two pages, one already in the archive, a category and a reading-list entry. */
+  function v1File(): File {
+    const data = {
+      pages: [
+        { id: 'a', url: WIKI[0], title: 'Entropia', timestamp: T0, parentId: null, userCategory: 'Fisica', visitCount: 3 },
+        { id: 'b', url: TRECCANI, title: 'entropia', timestamp: T0 + MINUTE, parentId: 'a', visitCount: 1 },
+      ],
+      readingList: [{ id: 'r', url: WIKI[2], title: 'Termodinamica', userCategory: 'Da leggere', savedAt: T0 }],
+      trackedSites: [],
+      customSites: {},
+    };
+    return new File([JSON.stringify(data)], 'wikitrace-2026-10-01.json');
+  }
+
+  it('reads the file into the preview with every site chosen, then imports it all and reports the rest', async () => {
+    const db = await fresh();
+    await recordVisits(db, [{ url: TRECCANI, time: T0 + MINUTE, how: 'link', source: 'live' }]);
+    const flow = createImportFlow({ history: () => fakeHistory([]), archive: () => Promise.resolve(db) });
+    await flow.startV1(v1File());
+
+    const state = flow.state.value;
+    if (state.step !== 'preview' || !isV1(state.scan)) throw new Error(`no v1 preview: ${state.step}`);
+    // Treccani has nothing new, and is chosen all the same: its counts and categories may be.
+    expect(state.scan.sites.map((s) => [s.site, s.added, s.known])).toEqual([
+      ['wikipedia', 1, 0],
+      ['treccani', 0, 1],
+    ]);
+    expect(state.chosen).toEqual(['wikipedia', 'treccani']);
+    expect(await pageKeys(db)).toEqual(['treccani:enciclopedia/entropia']);
+
+    await flow.startImport();
+    expect(flow.state.value).toEqual({
+      step: 'done',
+      report: { added: 1, known: 1, skipped: 0, invalid: 0, cancelled: false, overrides: 1, reading: 1, sites: 0, counts: 2 },
+      chosen: ['wikipedia', 'treccani'],
+      source: 'v1',
+    });
+  });
+
+  it('refuses a file that is not v1 with its message, and writes nothing', async () => {
+    const db = await fresh();
+    const flow = createImportFlow({ history: () => fakeHistory([]), archive: () => Promise.resolve(db) });
+    await flow.startV1(new File(['{"Browser History": []}'], 'History.json'));
+    const state = flow.state.value;
+    if (state.step !== 'refused') throw new Error(`not refused: ${state.step}`);
+    expect(state.name).toBe('History.json');
+    expect(state.message).toMatch(/Google Takeout/);
+    expect(await pageKeys(db)).toEqual([]);
+  });
+
+  it('imports a file that holds only a reading list', async () => {
+    const db = await fresh();
+    const flow = createImportFlow({ history: () => fakeHistory([]), archive: () => Promise.resolve(db) });
+    const data = { pages: [], readingList: [{ url: WIKI[1], title: 'Calore', savedAt: T0 }] };
+    await flow.startV1(new File([JSON.stringify(data)], 'wikitrace.json'));
+    const state = flow.state.value;
+    if (state.step !== 'preview') throw new Error(`no preview: ${state.step}`);
+    expect([state.scan.sites, canImport(state.scan, state.chosen)]).toEqual([[], true]);
+    await flow.startImport();
+    expect(flow.state.value).toMatchObject({ step: 'done', report: { added: 0, reading: 1 } });
+    expect(await read(db, ['reading'], (tx) => tx.objectStore('reading').count())).toBe(1);
   });
 });

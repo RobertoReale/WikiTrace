@@ -1,6 +1,7 @@
-// The Import page's steps for Chrome's history and Google Takeout (BRIEF.md sections 7.2 and 7.3):
-// scan (or read the file), preview, the owner's choice of sites, the import with its progress and
-// Cancel, and the final report. Both sources give the same scan and go through the same `run`.
+// The Import page's steps for Chrome's history, Google Takeout and version 1's export (BRIEF.md
+// sections 7.2 to 7.4): scan (or read the file), preview, the owner's choice of sites, the import
+// with its progress and Cancel, and the final report. Every source gives the same scan and goes
+// through the same `run`; v1's then writes what is not a visit.
 // The state lives
 // outside the view, so an import goes on, and is shown again, when the owner opens another tab and
 // comes back. Closing the dashboard stops it after the batch being written, which leaves a valid
@@ -10,12 +11,30 @@ import { signal, type ReadonlySignal } from '@preact/signals';
 import type { ArchiveDb } from '../../db/index';
 import { run, scan, type HistoryApi, type HistoryScan, type ImportProgress, type ImportReport } from '../../import/history';
 import { scanTakeout, TakeoutError, type TakeoutReading, type TakeoutScan } from '../../import/takeout';
+import { runV1, scanV1File, V1Error, type V1Report, type V1Scan } from '../../import/v1';
 
-/** A scan of Chrome's history, or of a Takeout file (which says what it made of the file). */
-export type ImportScan = HistoryScan | TakeoutScan;
+/** A scan of Chrome's history, of a Takeout file or of a v1 export (each says what it made of the file). */
+export type ImportScan = HistoryScan | TakeoutScan | V1Scan;
+
+/** Where an import's visits come from. */
+export type ImportSource = 'history' | 'takeout' | 'v1';
 
 export function isTakeout(scanned: ImportScan): scanned is TakeoutScan {
   return 'file' in scanned;
+}
+
+export function isV1(scanned: ImportScan): scanned is V1Scan {
+  return 'v1' in scanned;
+}
+
+export function sourceOf(scanned: ImportScan): ImportSource {
+  return isTakeout(scanned) ? 'takeout' : isV1(scanned) ? 'v1' : 'history';
+}
+
+/** Whether there is anything to import with these sites chosen: v1's reading list and sites need none. */
+export function canImport(scanned: ImportScan, chosen: readonly string[]): boolean {
+  if (chosen.length > 0) return true;
+  return isV1(scanned) && scanned.sites.length === 0 && (scanned.v1.reading.length > 0 || scanned.v1.sites.length > 0);
 }
 
 export type ImportState =
@@ -24,7 +43,7 @@ export type ImportState =
   | { step: 'reading'; name: string; bytes: number; total: number }
   | { step: 'preview'; scan: ImportScan; chosen: readonly string[] }
   | { step: 'importing'; scan: ImportScan; chosen: readonly string[]; progress: ImportProgress; cancelling: boolean }
-  | { step: 'done'; report: ImportReport; chosen: readonly string[] }
+  | { step: 'done'; report: ImportReport | V1Report; chosen: readonly string[]; source: ImportSource }
   | { step: 'refused'; name: string; message: string }
   | { step: 'failed'; message: string };
 
@@ -34,6 +53,8 @@ export interface ImportFlow {
   startScan(): Promise<void>;
   /** Reads a Takeout file, in a worker, and shows the preview. Writes nothing. */
   startTakeout(file: File): Promise<void>;
+  /** Reads a file v1's Export button saved, and shows the preview. Writes nothing. */
+  startV1(file: File): Promise<void>;
   /** Chooses a site of the preview, or leaves it out. */
   choose(site: string, chosen: boolean): void;
   /** Imports the chosen sites. */
@@ -53,9 +74,12 @@ export interface FlowOptions {
   readTakeout?: TakeoutReading;
 }
 
-/** The sites chosen at first: those with something to add. */
+/**
+ * The sites chosen at first: those with something to add. All of v1's, whose overrides and counts
+ * are written for the sites chosen even when their visits are already known.
+ */
 export function initialChoice(scanned: ImportScan): string[] {
-  return scanned.sites.filter((site) => site.added > 0).map((site) => site.site);
+  return scanned.sites.filter((site) => isV1(scanned) || site.added > 0).map((site) => site.site);
 }
 
 function messageOf(error: unknown): string {
@@ -109,6 +133,24 @@ export function createImportFlow(options: FlowOptions): ImportFlow {
     }
   };
 
+  const startV1 = async (file: File): Promise<void> => {
+    if (state.value.step === 'scanning' || state.value.step === 'reading' || state.value.step === 'importing') return;
+    const own = new AbortController();
+    controller = own;
+    state.value = { step: 'reading', name: file.name, bytes: 0, total: file.size };
+    try {
+      const scanned = await scanV1File(file, await options.archive());
+      if (controller !== own) return;
+      state.value = { step: 'preview', scan: scanned, chosen: initialChoice(scanned) };
+    } catch (error) {
+      if (controller !== own) return;
+      if (error instanceof V1Error) state.value = { step: 'refused', name: file.name, message: error.message };
+      else state.value = { step: 'failed', message: messageOf(error) };
+    } finally {
+      if (controller === own) controller = undefined;
+    }
+  };
+
   const choose = (site: string, chosen: boolean): void => {
     const current = state.value;
     if (current.step !== 'preview') return;
@@ -120,7 +162,7 @@ export function createImportFlow(options: FlowOptions): ImportFlow {
 
   const startImport = async (): Promise<void> => {
     const current = state.value;
-    if (current.step !== 'preview' || current.chosen.length === 0) return;
+    if (current.step !== 'preview' || !canImport(current.scan, current.chosen)) return;
     const { scan: scanned, chosen } = current;
     const own = new AbortController();
     controller = own;
@@ -142,8 +184,9 @@ export function createImportFlow(options: FlowOptions): ImportFlow {
         },
       };
       if (options.batchSize !== undefined) runOptions.batchSize = options.batchSize;
-      const report = await run(await options.archive(), scanned, runOptions);
-      state.value = { step: 'done', report, chosen };
+      const db = await options.archive();
+      const report = isV1(scanned) ? await runV1(db, scanned, runOptions) : await run(db, scanned, runOptions);
+      state.value = { step: 'done', report, chosen, source: sourceOf(scanned) };
     } catch (error) {
       state.value = { step: 'failed', message: messageOf(error) };
     } finally {
@@ -168,5 +211,5 @@ export function createImportFlow(options: FlowOptions): ImportFlow {
     if (step === 'done' || step === 'failed' || step === 'refused' || step === 'preview') state.value = { step: 'idle' };
   };
 
-  return { state, startScan, startTakeout, choose, startImport, cancel, reset };
+  return { state, startScan, startTakeout, startV1, choose, startImport, cancel, reset };
 }

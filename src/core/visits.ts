@@ -76,6 +76,14 @@ function isSource(value: unknown): value is VisitSource {
   return typeof value === 'string' && Object.hasOwn(SOURCE_RANK, value);
 }
 
+/**
+ * The visit count to show for a page: its visits, or version 1's count when that is higher. v1
+ * kept only a count, so the visits it saw may be fewer in the archive than it counted.
+ */
+export function displayedVisits(page: Pick<Page, 'visitCount' | 'v1Visits'>): number {
+  return Math.max(page.visitCount, page.v1Visits ?? 0);
+}
+
 /** A title as compared and stored: whitespace runs are one space, trimmed; blank is none. */
 export function cleanTitle(title: unknown): string | undefined {
   if (typeof title !== 'string') return undefined;
