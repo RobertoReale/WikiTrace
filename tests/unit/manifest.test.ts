@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { extensionIdFromKey, manifestFor } from '../../scripts/manifest.mjs';
 import { ENRICH_PERMISSIONS } from '../../src/enrich/http';
+import { READER_MATCHES } from '../../src/enrich/tab-page';
 
 const root = resolve(import.meta.dirname, '../..');
 const source = JSON.parse(readFileSync(join(root, 'src', 'manifest.json'), 'utf8')) as Record<
@@ -48,6 +49,16 @@ describe('manifestFor', () => {
         'https://www.treccani.it/*',
         'https://www.ilpost.it/*',
       ]);
+    }
+  });
+
+  it('runs the tab reader on Treccani and Il Post only, in the top frame, once the page is parsed', () => {
+    for (const browser of ['chrome', 'firefox'] as const) {
+      const manifest = manifestFor(source, browser, '2.0.0');
+      expect(manifest['content_scripts']).toEqual([{ matches: [...READER_MATCHES], js: ['tab-reader.js'], run_at: 'document_end' }]);
+      expect(READER_MATCHES).toEqual(['https://www.treccani.it/*', 'https://www.ilpost.it/*']);
+      // Every host it reads is one enrichment may ask.
+      for (const pattern of READER_MATCHES) expect(ENRICH_PERMISSIONS).toContain(pattern);
     }
   });
 

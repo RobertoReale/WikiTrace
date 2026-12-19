@@ -28,6 +28,11 @@ export interface RecordedFacts {
   qid?: string;
   description?: string;
   rawTopics: Record<string, number>;
+  /** The page's title as its site writes it, and the Treccani work (`treccani`, `ilpost`). */
+  title?: string;
+  work?: string;
+  categories: string[];
+  tags: string[];
   titleHashes: number[];
   linkHashes: number[];
   /** A fetch of the links not finished yet: where it goes on, and how many links it has read. */
@@ -82,8 +87,10 @@ async function facts(): Promise<RecordedFacts[]> {
   const db = await openArchive();
   try {
     const all = await read(db, ['facts'], (tx) => tx.objectStore('facts').getAll());
-    return all.map(({ key, qid, description, rawTopics, titleHashes, linkHashes, linksCursor, status }) => {
-      const recorded: RecordedFacts = { key, rawTopics, titleHashes: [...titleHashes], linkHashes: [...linkHashes], status };
+    return all.map(({ key, qid, description, rawTopics, title, work, categories, tags, titleHashes, linkHashes, linksCursor, status }) => {
+      const recorded: RecordedFacts = { key, rawTopics, categories, tags, titleHashes: [...titleHashes], linkHashes: [...linkHashes], status };
+      if (title !== undefined) recorded.title = title;
+      if (work !== undefined) recorded.work = work;
       if (linksCursor !== undefined) recorded.linksCursor = { next: linksCursor.next, read: linksCursor.hashes.length };
       if (qid !== undefined) recorded.qid = qid;
       if (description !== undefined) recorded.description = description;
