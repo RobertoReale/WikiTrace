@@ -310,3 +310,88 @@ button {
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* ─── Import ─────────────────────────────────────────────────────────────── */
+
+.import {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 16px;
+  max-width: 60em;
+}
+
+.import-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+}
+
+.import-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.import-progress progress {
+  width: 20em;
+}
+
+.import-table {
+  border-collapse: collapse;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.import-table caption {
+  text-align: left;
+  padding-bottom: 6px;
+  color: var(--text2);
+}
+
+.import-table th,
+.import-table td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.import-table th:first-child {
+  text-align: left;
+}
+
+.import-table thead th {
+  color: var(--text2);
+  font-weight: 600;
+}
+
+.import-table tbody th {
+  font-weight: 600;
+}
+
+.import-report,
+.import-failed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.import-report h3 {
+  font-size: 15px;
+}
+
+.import-report ul {
+  padding-left: 18px;
+}
+
+.import-failed {
+  border-color: var(--danger);
+}

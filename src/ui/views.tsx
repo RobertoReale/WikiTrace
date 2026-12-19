@@ -3,6 +3,7 @@
 
 import type { ComponentType } from 'preact';
 import { EmptyState } from './empty';
+import { ImportView } from './import/view';
 import { TABS, type TabId } from './router';
 
 /** What each tab not built yet will do. */
@@ -13,7 +14,6 @@ export const NOT_BUILT: Partial<Record<TabId, string>> = {
   trails: 'Your reading sessions, each drawn as the tree of what led to what.',
   library: 'Every page in a table you can search, sort and filter.',
   reading: 'The pages you saved to read later.',
-  import: "Your browser's history, Google Takeout and WikiTrace 1's data, brought into the archive.",
   settings: 'Sites, pause, online lookups, backup, sync and deletion.',
 };
 
@@ -38,6 +38,6 @@ export const VIEWS: Views = {
   trails: placeholder('trails'),
   library: placeholder('library'),
   reading: placeholder('reading'),
-  import: placeholder('import'),
+  import: ImportView,
   settings: placeholder('settings'),
 };

@@ -1,0 +1,170 @@
+// The Import page's steps (src/ui/import/flow.ts) on a fake `chrome.history` and fake-indexeddb:
+// scan, the preview and its choice of sites, the import with progress, Cancel, and the report.
+
+import 'fake-indexeddb/auto';
+import { afterEach, describe, expect, it } from 'vitest';
+import { openArchive, read, type ArchiveDb } from '../../src/db/index';
+import { recordVisits } from '../../src/db/record';
+import type { HistoryApi, HistoryVisit } from '../../src/import/history';
+import { createImportFlow } from '../../src/ui/import/flow';
+
+let counter = 0;
+const open: ArchiveDb[] = [];
+
+async function fresh(): Promise<ArchiveDb> {
+  const db = await openArchive({ name: `import-flow-${String(++counter)}` });
+  open.push(db);
+  return db;
+}
+
+afterEach(() => {
+  for (const db of open.splice(0)) db.close();
+});
+
+const T0 = Date.UTC(2026, 9, 1, 9, 0, 0);
+const MINUTE = 60_000;
+
+const WIKI = ['Entropia', 'Calore', 'Termodinamica'].map((title) => `https://it.wikipedia.org/wiki/${title}`);
+const TRECCANI = 'https://www.treccani.it/enciclopedia/entropia/';
+const ILPOST = 'https://www.ilpost.it/2026/09/30/una-notizia-di-prova/';
+
+/** Each address typed once, a minute apart, in this order. */
+function fakeHistory(urls: readonly string[], options: { gate?: Promise<void> } = {}): HistoryApi {
+  return {
+    async search() {
+      await options.gate;
+      return urls.map((url) => ({ url }));
+    },
+    getVisits({ url }) {
+      const at = urls.indexOf(url);
+      const visit: HistoryVisit = { visitId: String(at + 1), referringVisitId: '0', transition: 'typed', visitTime: T0 + at * MINUTE, isLocal: true };
+      return Promise.resolve(at === -1 ? [] : [visit]);
+    },
+  };
+}
+
+async function pageKeys(db: ArchiveDb): Promise<string[]> {
+  return (await read(db, ['pages'], (tx) => tx.objectStore('pages').getAllKeys())).sort();
+}
+
+describe('the import flow', () => {
+  it('scans into a preview where the sites with something new are chosen, writing nothing', async () => {
+    const db = await fresh();
+    await recordVisits(db, [{ url: ILPOST, time: T0 + 4 * MINUTE, how: 'typed', source: 'live' }]);
+    const flow = createImportFlow({ history: () => fakeHistory([...WIKI, TRECCANI, ILPOST]), archive: () => Promise.resolve(db) });
+    expect(flow.state.value).toEqual({ step: 'idle' });
+
+    const scanning = flow.startScan();
+    expect(flow.state.value).toEqual({ step: 'scanning' });
+    await scanning;
+
+    const state = flow.state.value;
+    if (state.step !== 'preview') throw new Error(`no preview: ${state.step}`);
+    expect(state.scan.sites.map((s) => [s.site, s.pages, s.visits, s.added, s.known])).toEqual([
+      ['wikipedia', 3, 3, 3, 0],
+      ['treccani', 1, 1, 1, 0],
+      ['ilpost', 1, 1, 0, 1],
+    ]);
+    // Il Post has nothing new.
+    expect(state.chosen).toEqual(['wikipedia', 'treccani']);
+    expect(await pageKeys(db)).toHaveLength(1);
+  });
+
+  it('imports only the sites chosen, keeps them in the preview’s order, and reports progress and the counts', async () => {
+    const db = await fresh();
+    const flow = createImportFlow({ history: () => fakeHistory([...WIKI, TRECCANI, ILPOST]), archive: () => Promise.resolve(db), batchSize: 2 });
+    await flow.startScan();
+    flow.choose('wikipedia', false);
+    flow.choose('ilpost', true);
+    flow.choose('wikipedia', true);
+    const chosen = flow.state.value.step === 'preview' ? flow.state.value.chosen : [];
+    expect(chosen).toEqual(['wikipedia', 'treccani', 'ilpost']);
+    flow.choose('treccani', false);
+
+    const seen: [number, number][] = [];
+    const stop = flow.state.subscribe((state) => {
+      if (state.step === 'importing') seen.push([state.progress.done, state.progress.total]);
+    });
+    await flow.startImport();
+    stop();
+
+    expect(seen).toEqual([
+      [0, 4],
+      [2, 4],
+      [4, 4],
+    ]);
+    expect(flow.state.value).toEqual({
+      step: 'done',
+      report: { added: 4, known: 0, skipped: 0, invalid: 0, cancelled: false },
+      chosen: ['wikipedia', 'ilpost'],
+    });
+    expect(await pageKeys(db)).toHaveLength(4);
+    expect((await pageKeys(db)).some((key) => key.startsWith('treccani:'))).toBe(false);
+
+    flow.reset();
+    expect(flow.state.value).toEqual({ step: 'idle' });
+  });
+
+  it('imports nothing when no site is chosen', async () => {
+    const db = await fresh();
+    const flow = createImportFlow({ history: () => fakeHistory(WIKI), archive: () => Promise.resolve(db) });
+    await flow.startScan();
+    flow.choose('wikipedia', false);
+    await flow.startImport();
+    expect(flow.state.value.step).toBe('preview');
+    expect(await pageKeys(db)).toEqual([]);
+  });
+
+  it('Cancel stops the import after the batch being written, and a second run completes it', async () => {
+    const db = await fresh();
+    const flow = createImportFlow({ history: () => fakeHistory([...WIKI, TRECCANI, ILPOST]), archive: () => Promise.resolve(db), batchSize: 2 });
+    await flow.startScan();
+    flow.choose('ilpost', true);
+    // Pressed as the first batch's progress shows.
+    const stop = flow.state.subscribe((state) => {
+      if (state.step === 'importing' && state.progress.done === 2) flow.cancel();
+    });
+    await flow.startImport();
+    stop();
+
+    expect(flow.state.value).toMatchObject({ step: 'done', report: { added: 2, known: 0, cancelled: true } });
+    expect(await pageKeys(db)).toHaveLength(2);
+
+    flow.reset();
+    await flow.startScan();
+    const state = flow.state.value;
+    if (state.step !== 'preview') throw new Error(`no preview: ${state.step}`);
+    expect(state.scan.sites.map((s) => [s.site, s.added, s.known])).toEqual([
+      ['wikipedia', 1, 2],
+      ['treccani', 1, 0],
+      ['ilpost', 1, 0],
+    ]);
+    await flow.startImport();
+    expect(flow.state.value).toMatchObject({ step: 'done', report: { added: 3, known: 2, cancelled: false } });
+    expect(await pageKeys(db)).toHaveLength(5);
+  });
+
+  it('Cancel during the scan goes back to the start, and the scan’s late result is dropped', async () => {
+    const db = await fresh();
+    let release = (): void => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const flow = createImportFlow({ history: () => fakeHistory(WIKI, { gate }), archive: () => Promise.resolve(db) });
+    const scanning = flow.startScan();
+    await Promise.resolve();
+    flow.cancel();
+    expect(flow.state.value).toEqual({ step: 'idle' });
+    release();
+    await scanning;
+    expect(flow.state.value).toEqual({ step: 'idle' });
+  });
+
+  it('a failure is shown with its message, and the flow can start again', async () => {
+    const flow = createImportFlow({ history: () => fakeHistory(WIKI), archive: () => Promise.reject(new Error('The archive could not be opened')) });
+    await flow.startScan();
+    expect(flow.state.value).toEqual({ step: 'failed', message: 'The archive could not be opened' });
+    flow.reset();
+    expect(flow.state.value).toEqual({ step: 'idle' });
+  });
+});
