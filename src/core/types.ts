@@ -79,6 +79,20 @@ export interface Alias {
  */
 export type FactsStatus = 'partial' | 'done' | 'failed' | 'missing';
 
+/**
+ * Where a continued fetch of a page's links stands, saved after every call so that a worker
+ * stopped in the middle of a long article goes on from there. `linkHashes` keeps the last
+ * complete list until the fetch ends.
+ */
+export interface LinksCursor {
+  /** The `wiki-links` version that began it; another version starts again. */
+  version: number;
+  /** The answer's `continue`, sent with the next call. */
+  next: Record<string, string>;
+  /** Hashes of the links read so far, sorted, without repeats. */
+  hashes: Float64Array;
+}
+
 /** Store `facts`, keyed by `key`: what enrichment learnt about a page (BRIEF.md section 8). */
 export interface Facts {
   key: string;
@@ -96,6 +110,8 @@ export interface Facts {
   linkHashes: Float64Array;
   /** 53-bit hashes of the page's own normalised title and of the redirects into it. */
   titleHashes: Float64Array;
+  /** A fetch of the page's links that has not finished yet (`wiki-links`). */
+  linksCursor?: LinksCursor;
   status: FactsStatus;
   fetchedAt: number;
   version: number;

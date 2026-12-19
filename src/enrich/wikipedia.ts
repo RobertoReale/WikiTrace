@@ -3,11 +3,17 @@
 // description and raw topics, and the redirects into it as title hashes. A title that redirects
 // becomes an alias of its target, whose page takes its visits (`mergePages`); a namespace other
 // than 0 makes the page `other`; a title that does not exist is recorded as missing, for good.
+//
+// `wiki-links`: the titles each visited article links to, as `linkHashes`, one article at a time
+// through `prop=links` continued. Long articles take several calls; where the fetch stands is
+// saved after each, so a worker the browser stops goes on from there (PLAN.md section 2,
+// invariant 3). A link matches a page when its hash is among the page's `titleHashes`, which
+// hold the redirects into it, so a link written through a redirect matches too (`linksTo`).
 
-import { titleHash } from '../core/hash';
+import { sortedHashes, titleHash } from '../core/hash';
 import { identifyPage } from '../core/keys';
 import type { Facts, Job, Page } from '../core/types';
-import { write } from '../db/index';
+import { read, write, type ArchiveDb } from '../db/index';
 import { mergePages } from '../db/record';
 import type { JobOutcome, Step, StepContext } from './steps';
 
@@ -121,19 +127,7 @@ const QID = /^Q[1-9]\d*$/;
  * an error or anything without `query`. Returns the answer's `continue`, if it has one.
  */
 export function readAnswer(body: string, into: WikiAnswer): Record<string, string> | undefined {
-  let reply: unknown;
-  try {
-    reply = JSON.parse(body);
-  } catch {
-    throw new UnreadableAnswer('Wikipedia did not answer with JSON');
-  }
-  if (!isRecord(reply)) throw new UnreadableAnswer('Wikipedia answered with something other than an object');
-  if (isRecord(reply['error'])) {
-    throw new UnreadableAnswer(`Wikipedia answered with the error "${text(reply['error']['code']) ?? 'unknown'}"`);
-  }
-  const query = reply['query'];
-  if (!isRecord(query)) throw new UnreadableAnswer('Wikipedia answered without a query');
-
+  const { query, next } = readQuery(body);
   for (const pair of records(query['normalized'])) {
     const from = text(pair['from']);
     const to = text(pair['to']);
@@ -151,10 +145,7 @@ export function readAnswer(body: string, into: WikiAnswer): Record<string, strin
       into.pages.set(title, { title, ns: 0, missing: true, rawTopics: {}, redirects: [] });
     }
   }
-  const pages: unknown = query['pages'];
-  // Version 1 of the format keys pages by id; version 2 lists them.
-  const list = Array.isArray(pages) ? records(pages) : isRecord(pages) ? Object.values(pages).filter(isRecord) : [];
-  for (const entry of list) {
+  for (const entry of pagesOf(query)) {
     const title = text(entry['title']);
     if (title === undefined) continue;
     const page = into.pages.get(title) ?? { title, ns: 0, missing: false, rawTopics: {}, redirects: [] };
@@ -174,14 +165,39 @@ export function readAnswer(body: string, into: WikiAnswer): Record<string, strin
     }
     into.pages.set(title, page);
   }
+  return next;
+}
 
-  const next = reply['continue'];
-  if (!isRecord(next)) return undefined;
-  const parameters: Record<string, string> = {};
-  for (const [name, value] of Object.entries(next)) {
-    if (typeof value === 'string' || typeof value === 'number') parameters[name] = String(value);
+/** The pages of an answer: version 1 of the format keys them by id, version 2 lists them. */
+function pagesOf(query: Record<string, unknown>): Record<string, unknown>[] {
+  const pages: unknown = query['pages'];
+  return Array.isArray(pages) ? records(pages) : isRecord(pages) ? Object.values(pages).filter(isRecord) : [];
+}
+
+/**
+ * The `query` of an `action=query` answer and its `continue`, if any. Throws `UnreadableAnswer`
+ * for an answer that is not JSON, carries an error or has no `query`.
+ */
+function readQuery(body: string): { query: Record<string, unknown>; next: Record<string, string> | undefined } {
+  let reply: unknown;
+  try {
+    reply = JSON.parse(body);
+  } catch {
+    throw new UnreadableAnswer('Wikipedia did not answer with JSON');
   }
-  return parameters;
+  if (!isRecord(reply)) throw new UnreadableAnswer('Wikipedia answered with something other than an object');
+  if (isRecord(reply['error'])) {
+    throw new UnreadableAnswer(`Wikipedia answered with the error "${text(reply['error']['code']) ?? 'unknown'}"`);
+  }
+  const query = reply['query'];
+  if (!isRecord(query)) throw new UnreadableAnswer('Wikipedia answered without a query');
+  const more = reply['continue'];
+  if (!isRecord(more)) return { query, next: undefined };
+  const next: Record<string, string> = {};
+  for (const [name, value] of Object.entries(more)) {
+    if (typeof value === 'string' || typeof value === 'number') next[name] = String(value);
+  }
+  return { query, next };
 }
 
 /**
@@ -276,6 +292,7 @@ function askable(title: string): boolean {
   return title.trim() !== '' && !title.includes('|');
 }
 
+/** Facts no step has written yet; `version` is `wiki-meta`'s, 0 until it has run. */
 function emptyFacts(key: string): Facts {
   return {
     key,
@@ -287,14 +304,13 @@ function emptyFacts(key: string): Facts {
     titleHashes: new Float64Array(),
     status: 'partial',
     fetchedAt: 0,
-    version: WIKI_META_VERSION,
+    version: 0,
   };
 }
 
 /** The page's title and the redirects into it, hashed, sorted and without repeats. */
 function titleHashesOf(lang: string, titles: readonly string[]): Float64Array {
-  const hashes = [...new Set(titles.map((title) => titleHash(lang, title)))].sort((a, b) => a - b);
-  return Float64Array.from(hashes);
+  return sortedHashes(titles.map((title) => titleHash(lang, title)));
 }
 
 /** What `wiki-meta` learnt, on top of what the other steps saved about the page. */
@@ -427,3 +443,111 @@ function host(page: Page): string | undefined {
 }
 
 export const wikiMeta: Step = { step: 'wiki-meta', version: WIKI_META_VERSION, batch: WIKI_BATCH, host, run };
+
+// ---- wiki-links ----
+
+/** Raised when the step learns more from the same answers, so that every page is asked again. */
+export const WIKI_LINKS_VERSION = 1;
+
+/**
+ * Calls one try may make for one article, 500 links each. An article with more ends the try
+ * as a retry; its position is saved, so the next try goes on from there.
+ */
+export const MAX_LINK_CALLS = 100;
+
+/** The address of one call for the links of `title`, continued with `more` if given. */
+export function linksUrl(host: string, title: string, more: Record<string, string> = {}): string {
+  const parameters = new URLSearchParams({
+    action: 'query',
+    format: 'json',
+    formatversion: '2',
+    redirects: '1',
+    prop: 'links',
+    plnamespace: '0',
+    pllimit: 'max',
+    titles: title,
+  });
+  for (const [name, value] of Object.entries(more)) parameters.set(name, value);
+  return `https://${host}/w/api.php?${parameters.toString()}`;
+}
+
+/**
+ * The titles in namespace 0 one answer of `prop=links` lists, as written in the article, so
+ * possibly redirects, and the answer's `continue`. A missing page simply lists none.
+ */
+export function readLinks(body: string): { links: string[]; next: Record<string, string> | undefined } {
+  const { query, next } = readQuery(body);
+  const links: string[] = [];
+  for (const entry of pagesOf(query)) {
+    for (const link of records(entry['links'])) {
+      const title = text(link['title']);
+      const ns = typeof link['ns'] === 'number' ? link['ns'] : 0;
+      if (title !== undefined && ns === 0) links.push(title);
+    }
+  }
+  return { links, next };
+}
+
+/**
+ * Saves where the fetch of a page's links stands: the links read so far and where the next call
+ * starts, or, once `next` is undefined, the complete list in `linkHashes`, which keeps the last
+ * complete list until then. Returns false, saving nothing, for a key that has become an alias
+ * since the job was picked: its page's own job fetches the links.
+ */
+function saveLinks(db: ArchiveDb, key: string, hashes: Float64Array, next: Record<string, string> | undefined, now: number): Promise<boolean> {
+  return write(db, ['facts', 'aliases'], async (tx) => {
+    if ((await tx.objectStore('aliases').get(key)) !== undefined) return false;
+    const store = tx.objectStore('facts');
+    // The other steps' fields stay.
+    const facts: Facts = { ...emptyFacts(key), ...(await store.get(key)), key, fetchedAt: now };
+    if (next === undefined) {
+      facts.linkHashes = hashes;
+      delete facts.linksCursor;
+    } else {
+      facts.linksCursor = { version: WIKI_LINKS_VERSION, next, hashes };
+    }
+    await store.put(facts);
+    return true;
+  });
+}
+
+/**
+ * Fetches the links of one article, from where an earlier try stopped if one did, saving after
+ * every call. Throws, as `wiki-meta` does, for an answer that cannot be used.
+ */
+async function fetchLinks(job: Job, context: StepContext): Promise<JobOutcome> {
+  const lang = langOf(job.host);
+  const title = titleOfKey(job.key, lang);
+  if (title === undefined) return { kind: 'failed', reason: 'Not a page of this edition of Wikipedia' };
+  if (!askable(title)) {
+    await saveLinks(context.db, job.key, new Float64Array(), undefined, context.now());
+    return { kind: 'done' };
+  }
+  const stored = await read(context.db, ['facts'], (tx) => tx.objectStore('facts').get(job.key));
+  const cursor = stored?.linksCursor?.version === WIKI_LINKS_VERSION ? stored.linksCursor : undefined;
+  let hashes = cursor?.hashes ?? new Float64Array();
+  let more: Record<string, string> | undefined = cursor?.next ?? {};
+  for (let calls = 0; more !== undefined; calls++) {
+    if (calls >= MAX_LINK_CALLS) return { kind: 'retry', reason: 'The article has more links than one try reads' };
+    context.signal.throwIfAborted();
+    const result = await context.request({ url: linksUrl(job.host, title, more) });
+    if (result.kind !== 'ok') throw new Error(result.reason);
+    const { links, next } = readLinks(result.text);
+    if (next !== undefined && JSON.stringify(next) === JSON.stringify(more)) {
+      throw new UnreadableAnswer('Wikipedia continued its answer from where it began');
+    }
+    hashes = sortedHashes([...hashes, ...links.map((link) => titleHash(lang, link))]);
+    if (!(await saveLinks(context.db, job.key, hashes, next, context.now()))) break;
+    more = next;
+  }
+  return { kind: 'done' };
+}
+
+/** One article at a time: the API gives at most 500 links per call over all the titles asked. */
+async function runLinks(jobs: readonly Job[], context: StepContext): Promise<ReadonlyMap<string, JobOutcome>> {
+  const outcomes = new Map<string, JobOutcome>();
+  for (const job of jobs) outcomes.set(job.key, await fetchLinks(job, context));
+  return outcomes;
+}
+
+export const wikiLinks: Step = { step: 'wiki-links', version: WIKI_LINKS_VERSION, host, run: runLinks };

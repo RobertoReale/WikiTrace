@@ -29,6 +29,9 @@ export interface RecordedFacts {
   description?: string;
   rawTopics: Record<string, number>;
   titleHashes: number[];
+  linkHashes: number[];
+  /** A fetch of the links not finished yet: where it goes on, and how many links it has read. */
+  linksCursor?: { next: Record<string, string>; read: number };
   status: string;
 }
 
@@ -79,8 +82,9 @@ async function facts(): Promise<RecordedFacts[]> {
   const db = await openArchive();
   try {
     const all = await read(db, ['facts'], (tx) => tx.objectStore('facts').getAll());
-    return all.map(({ key, qid, description, rawTopics, titleHashes, status }) => {
-      const recorded: RecordedFacts = { key, rawTopics, titleHashes: [...titleHashes], status };
+    return all.map(({ key, qid, description, rawTopics, titleHashes, linkHashes, linksCursor, status }) => {
+      const recorded: RecordedFacts = { key, rawTopics, titleHashes: [...titleHashes], linkHashes: [...linkHashes], status };
+      if (linksCursor !== undefined) recorded.linksCursor = { next: linksCursor.next, read: linksCursor.hashes.length };
       if (qid !== undefined) recorded.qid = qid;
       if (description !== undefined) recorded.description = description;
       return recorded;
