@@ -6,7 +6,7 @@
 //
 // Use `test` and `expect` from here instead of from @playwright/test.
 
-import { chromium, expect, test as base, type BrowserContext, type Worker } from '@playwright/test';
+import { chromium, expect, test as base, type BrowserContext, type Page, type Worker } from '@playwright/test';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { BenchServer } from './server';
@@ -61,6 +61,16 @@ export async function serviceWorkerOf(context: BrowserContext): Promise<Worker> 
   return context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
 }
 
+/** The dashboard tab the extension opens on Import when it is installed, once it has loaded. */
+export async function firstRunPage(context: BrowserContext): Promise<Page> {
+  const isIt = (page: Page): boolean => page.url().startsWith('chrome-extension://') && page.url().endsWith('/dashboard.html#/import');
+  let found: Page | undefined;
+  await expect.poll(() => (found = context.pages().find(isIt)) !== undefined, { message: 'the first-run tab opens on Import' }).toBe(true);
+  if (found === undefined) throw new Error('no first-run tab');
+  await found.waitForLoadState('domcontentloaded');
+  return found;
+}
+
 interface BenchFixtures {
   /** The bench of this test. A request it has no fixture for fails the test at the end. */
   bench: Bench;
@@ -83,6 +93,8 @@ export const test = base.extend<BenchFixtures>({
   },
   context: async ({ bench }, use) => {
     const context = await bench.launch();
+    // Closed, so that it cannot be taken for a tab a test opens, nor hold the archive open.
+    await (await firstRunPage(context)).close();
     await use(context);
     await context.close();
   },

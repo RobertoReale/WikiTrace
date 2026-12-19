@@ -231,6 +231,15 @@ counts of pages and visits per site work that way. Colours are design tokens, CS
 the light and the dark theme in `src/ui/tokens.css`, whose text contrast a unit test checks;
 the theme follows the system unless the owner picks one in the header.
 
+The Import tab (`src/ui/import/`) puts Chrome's history import in the owner's hands. A scan shows
+a table per site: pages, visits, first and last visit, new visits and those already known.
+Writing starts only when the owner presses Import for the sites ticked; sites with nothing new
+start unticked. A progress bar and Cancel follow, and the report says what was added, what was
+already there and what was skipped because its page was removed. The steps live in
+`src/ui/import/flow.ts`, outside the view, so an import goes on while another tab is open. When
+the extension is installed with an empty archive, the dashboard opens on this tab
+(`dashboard.html#/import`).
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

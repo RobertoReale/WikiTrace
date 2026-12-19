@@ -20,6 +20,9 @@ const TABS = [
   ['settings', 'Settings'],
 ] as const;
 
+/** The tabs whose view is built; the others show a placeholder. */
+const BUILT = new Set<string>(['import']);
+
 const ENTROPIA = 'https://it.wikipedia.org/wiki/Entropia';
 const CALORE = 'https://it.wikipedia.org/wiki/Calore';
 const TRECCANI_ENTROPIA = 'https://www.treccani.it/enciclopedia/entropia/';
@@ -64,7 +67,10 @@ test('each tab opens by its address, and a tab not built yet says so', async ({ 
     // A page loaded at the address, not a hash change in a page already open.
     const page = await openDashboard(context, extensionId, `#/${id}`);
     await expectTab(page, id, label);
-    await expect(page.getByRole('heading', { level: 3, name: `${label} is not built yet` })).toBeVisible();
+    const placeholder = page.getByRole('heading', { level: 3, name: `${label} is not built yet` });
+    if (BUILT.has(id)) await expect(page.locator('main').getByRole('button').first()).toBeVisible();
+    else await expect(placeholder).toBeVisible();
+    await expect(placeholder).toHaveCount(BUILT.has(id) ? 0 : 1);
     await page.close();
   }
 });
