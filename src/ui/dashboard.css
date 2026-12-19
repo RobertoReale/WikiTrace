@@ -397,7 +397,8 @@ button {
 }
 
 .import-takeout,
-.import-v1 {
+.import-v1,
+.import-topup {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -409,8 +410,13 @@ button {
 }
 
 .import-takeout h3,
-.import-v1 h3 {
+.import-v1 h3,
+.import-topup h3 {
   font-size: 15px;
+}
+
+.import-topup-status {
+  color: var(--text2);
 }
 
 .import-takeout ol,

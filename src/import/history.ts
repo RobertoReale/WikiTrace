@@ -69,6 +69,19 @@ export interface ScanOptions {
   custom?: readonly CustomSite[];
   /** Stops the scan, which then rejects with the signal's reason. */
   signal?: AbortSignal;
+  /**
+   * Only visits from this time on, in milliseconds since 1970, are imported. History is read from
+   * `CONTEXT` earlier, so that the visits they came from are known. All of it when absent.
+   */
+  since?: number;
+}
+
+/** What history holds to import, and when it was read. */
+export interface Collected {
+  /** Oldest first. */
+  visits: ScannedVisit[];
+  /** The time of the search, in milliseconds since 1970: a visit made later may be missing. */
+  readAt: number;
 }
 
 /** What history holds for one site, and what importing it now would do. */
@@ -104,6 +117,8 @@ export interface HistoryScan {
   /** Oldest first. */
   visits: readonly ScannedVisit[];
   custom: readonly CustomSite[];
+  /** For a scan of Chrome's history, when it was read: where the top-up starts after it. */
+  readAt?: number;
 }
 
 export interface RunOptions {
@@ -131,7 +146,13 @@ export interface ImportReport extends RecordCounts {
 
 /** `getVisits` calls in flight at once (BRIEF.md section 3: 5,003 addresses took 0.24 s). */
 const VISITS_GROUP = 50;
-const BATCH_SIZE = 500;
+/** Visits per transaction when the caller does not say. */
+export const BATCH_SIZE = 500;
+/**
+ * How much history is read before `since`: a visit's origin is a visit history must hold, and a
+ * page left open longer than this gives the visits made from it no origin.
+ */
+export const CONTEXT = 24 * 60 * 60 * 1000;
 const NO_VISIT = '0';
 const SUBFRAME = new Set(['auto_subframe', 'manual_subframe']);
 const RELOAD = 'reload';
@@ -156,10 +177,19 @@ interface ReadVisit {
  */
 export async function scan(api: HistoryApi, db: ArchiveDb, options: ScanOptions = {}): Promise<HistoryScan> {
   const custom = options.custom ?? [];
-  const { signal } = options;
+  const { visits, readAt } = await collect(api, options);
+  return { sites: await summarise(db, visits, custom), visits, custom, readAt };
+}
+
+/** Reads history and gives the visits to import, by the rules at the top of this file. Writes nothing. */
+export async function collect(api: HistoryApi, options: ScanOptions = {}): Promise<Collected> {
+  const custom = options.custom ?? [];
+  const { signal, since } = options;
   signal?.throwIfAborted();
+  const readAt = Date.now();
   // Without `startTime` only the last 24 hours, without `maxResults` only 100 (BRIEF.md section 3).
-  const entries = await api.search({ text: '', startTime: 0, maxResults: 0 });
+  const startTime = since === undefined ? 0 : Math.max(0, since - CONTEXT);
+  const entries = await api.search({ text: '', startTime, maxResults: 0 });
   signal?.throwIfAborted();
 
   const addresses = new Map<string, { identity: PageIdentity; site: string; title?: string }>();
@@ -201,8 +231,10 @@ export async function scan(api: HistoryApi, db: ArchiveDb, options: ScanOptions 
     });
   }
 
+  // The rules look at every visit read, those before `since` included: a step back to a page seen
+  // the day before is still a step back.
   const visits = toImport(read);
-  return { sites: await summarise(db, visits, custom), visits, custom };
+  return { visits: since === undefined ? visits : visits.filter((visit) => visit.input.time >= since), readAt };
 }
 
 /**
@@ -210,10 +242,7 @@ export async function scan(api: HistoryApi, db: ArchiveDb, options: ScanOptions 
  * stops after the batch being written: what is recorded stays, and running again completes it.
  */
 export async function run(db: ArchiveDb, scanned: HistoryScan, options: RunOptions): Promise<ImportReport> {
-  const chosen = new Set(options.sites);
-  const inputs = scanned.visits
-    .filter((visit) => chosen.has(visit.site))
-    .map((visit) => (visit.from !== undefined && chosen.has(visit.from.site) ? { ...visit.input, fromUrl: visit.from.url } : visit.input));
+  const inputs = chosenInputs(scanned.visits, options.sites);
   const size = Math.max(1, options.batchSize ?? BATCH_SIZE);
   const counts: RecordCounts = { added: 0, known: 0, skipped: 0, invalid: 0 };
   for (let done = 0; done < inputs.length; ) {
@@ -228,6 +257,17 @@ export async function run(db: ArchiveDb, scanned: HistoryScan, options: RunOptio
     options.onProgress?.({ done, total: inputs.length, counts: { ...counts } });
   }
   return { ...counts, cancelled: false };
+}
+
+/**
+ * What `run` records of the visits for these sites, in the same order: a visit keeps its origin
+ * only when the origin's site is chosen too.
+ */
+export function chosenInputs(visits: readonly ScannedVisit[], sites: readonly string[]): VisitInput[] {
+  const chosen = new Set(sites);
+  return visits
+    .filter((visit) => chosen.has(visit.site))
+    .map((visit) => (visit.from !== undefined && chosen.has(visit.from.site) ? { ...visit.input, fromUrl: visit.from.url } : visit.input));
 }
 
 /** The visits to import, oldest first, by the rules at the top of this file. */
