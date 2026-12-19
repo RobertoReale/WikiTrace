@@ -2,11 +2,14 @@
 // by site before anything is written, imported with progress and Cancel, then a report (BRIEF.md
 // sections 7.2 to 7.4).
 
+import type { Settings } from '../../core/settings';
 import { DEFAULT_SITES } from '../../core/sites';
+import { loadSettings, saveSettings } from '../../db/settings';
 import type { SiteSummary } from '../../import/history';
 import type { TakeoutScan } from '../../import/takeout';
+import { loadTopUp, type TopUpState } from '../../import/topup';
 import type { V1Report, V1Scan } from '../../import/v1';
-import { archive } from '../archive';
+import { archive, useArchive } from '../archive';
 import { canImport, createImportFlow, isTakeout, isV1, type ImportFlow, type ImportScan, type ImportState } from './flow';
 
 let shared: ImportFlow | undefined;
@@ -46,6 +49,68 @@ function Intro() {
       </p>
       <p class="muted">Chrome keeps only about 90 days of history; Google Takeout reaches further back.</p>
     </div>
+  );
+}
+
+function Moment({ time }: { time: number }) {
+  const date = new Date(time);
+  return (
+    <time dateTime={date.toISOString()}>
+      {date.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+    </time>
+  );
+}
+
+/** What the top-up last did, or why it does nothing. */
+function TopUpStatus({ settings, state }: { settings: Settings; state: TopUpState }) {
+  if (!settings.topUp) return <>Turned off: nothing is imported unless you scan.</>;
+  if (state.cursor === undefined) return <>It starts after your first import of Chrome's history.</>;
+  const waiting = settings.paused ? ' It waits while tracking is paused, and brings in the pause after it.' : '';
+  const { last } = state;
+  if (last === undefined) return <>It has not run yet.{waiting}</>;
+  if (!last.complete) {
+    return (
+      <>
+        The last top-up, started <Moment time={last.started} />, has not finished: {plural(last.added, 'visit', 'visits')} added so
+        far. If it was stopped, the next one goes on from there.{waiting}
+      </>
+    );
+  }
+  return (
+    <>
+      Last run <Moment time={last.at} />: {plural(last.added, 'visit', 'visits')} added, {number(last.known)} already there
+      {last.skipped > 0 ? `, ${number(last.skipped)} skipped because removed` : ''}.{waiting}
+    </>
+  );
+}
+
+/** The automatic top-up: its switch, and when it last ran and what it added (PLAN.md task 2.7). */
+function TopUp() {
+  const loaded = useArchive(['meta'], async (db) => ({ settings: await loadSettings(db), state: await loadTopUp(db) }));
+  if (!loaded.ready) return null;
+  const { settings, state } = loaded.value;
+  return (
+    <section class="import-topup" aria-labelledby="import-topup-title">
+      <h3 id="import-topup-title">Automatic top-up</h3>
+      <p>
+        At browser start and once a day, WikiTrace imports what Chrome's history gained since the last time: pages read
+        while it was off or paused, and on your phone when Chrome sync is on.
+      </p>
+      <label class="import-switch">
+        <input
+          type="checkbox"
+          checked={settings.topUp}
+          onChange={(event) => {
+            const topUp = event.currentTarget.checked;
+            void archive().then((db) => saveSettings(db, { topUp }));
+          }}
+        />{' '}
+        Top up from Chrome's history
+      </label>
+      <p class="import-topup-status" role="status">
+        <TopUpStatus settings={settings} state={state} />
+      </p>
+    </section>
   );
 }
 
@@ -377,6 +442,7 @@ export function ImportView() {
           </button>
         </div>
       )}
+      <TopUp />
     </div>
   );
 }

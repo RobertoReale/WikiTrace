@@ -201,7 +201,8 @@ added to the visit when it arrives, without the site's name. The page each tab s
 `storage.session`, so a stopped service worker loses no origin. Nothing is recorded from an
 incognito window, while tracking is paused, or on a paused site: the settings (`paused`,
 `pausedSites`) are the `settings` record of the `meta` store (`src/db/settings.ts`). The
-extension asks for `webNavigation`, `tabs`, `storage`, `unlimitedStorage` and `history`.
+extension asks for `webNavigation`, `tabs`, `storage`, `unlimitedStorage`, `history` and
+`alarms`.
 
 Chrome's history (`src/import/history.ts`, BRIEF.md section 7.2) reaches back to before the
 extension was installed. `scan(chrome.history, db)` reads all of it in one `search`, keeps the
@@ -215,6 +216,17 @@ and in-page address changes, all with the referrer of the document's load. The i
 what live tracking skips, so importing over live visits adds none. It also works out each
 visit's origin from the page the tab showed, and leaves out an origin it cannot be sure of.
 Visits synced from other devices are imported too.
+
+The top-up (`src/import/topup.ts`, run by `src/background/topup.ts`) runs the same import at
+browser start and once a day, through the `chrome.alarms` alarm `top-up`, so what live tracking
+missed (the extension off, broken or paused) and what Chrome sync brought from the phone reach the
+archive before Chrome forgets it. Its cursor, in the `meta` record `topUp`, is the time up to which
+history has been imported: the first complete import of Chrome's history on the Import tab sets it,
+and the top-up does nothing before. Each top-up reads history from the cursor minus a day of
+overlap (`collect(api, { since })`, which reads one more day only to find origins), imports every
+tracked site not paused, and writes in slices of 500 visits, moving the cursor after each, so a
+service worker stopped in the middle is followed by a top-up that goes on from there. It waits
+while tracking is paused, and the `settings` field `topUp` turns it off.
 
 Google Takeout (`src/import/takeout.ts`, BRIEF.md section 7.3) reaches further back than the 90
 days Chrome keeps. The owner exports Chrome's History as JSON and chooses
@@ -264,7 +276,9 @@ a table per site: pages, visits, first and last visit, new visits and those alre
 Writing starts only when the owner presses Import for the sites ticked; sites with nothing new
 start unticked. A progress bar and Cancel follow, and the report says what was added, what was
 already there and what was skipped because its page was removed. The steps live in
-`src/ui/import/flow.ts`, outside the view, so an import goes on while another tab is open. When
+`src/ui/import/flow.ts`, outside the view, so an import goes on while another tab is open. The
+tab's "Automatic top-up" section has the top-up's switch and says when it last ran and what it
+added. When
 the extension is installed with an empty archive, the dashboard opens on this tab
 (`dashboard.html#/import`).
 

@@ -8,6 +8,7 @@ import { recordVisits } from '../../src/db/record';
 import type { HistoryApi, HistoryVisit } from '../../src/import/history';
 import type { TakeoutReading } from '../../src/import/takeout';
 import { readTakeoutFile } from '../../src/import/takeout-reader';
+import { loadTopUp } from '../../src/import/topup';
 import { canImport, createImportFlow, isTakeout, isV1 } from '../../src/ui/import/flow';
 
 let counter = 0;
@@ -132,11 +133,15 @@ describe('the import flow', () => {
 
     expect(flow.state.value).toMatchObject({ step: 'done', report: { added: 2, known: 0, cancelled: true } });
     expect(await pageKeys(db)).toHaveLength(2);
+    // Only a complete import starts the top-up.
+    expect(await loadTopUp(db)).toEqual({});
 
     flow.reset();
+    const before = Date.now();
     await flow.startScan();
     const state = flow.state.value;
     if (state.step !== 'preview') throw new Error(`no preview: ${state.step}`);
+    expect(state.scan.readAt).toBeGreaterThanOrEqual(before);
     expect(state.scan.sites.map((s) => [s.site, s.added, s.known])).toEqual([
       ['wikipedia', 1, 2],
       ['treccani', 1, 0],
@@ -145,6 +150,8 @@ describe('the import flow', () => {
     await flow.startImport();
     expect(flow.state.value).toMatchObject({ step: 'done', report: { added: 3, known: 2, cancelled: false } });
     expect(await pageKeys(db)).toHaveLength(5);
+    // The top-up starts from when history was read for this import.
+    expect(await loadTopUp(db)).toEqual({ cursor: state.scan.readAt });
   });
 
   it('Cancel during the scan goes back to the start, and the scan’s late result is dropped', async () => {
@@ -215,6 +222,8 @@ describe('the import flow with a Takeout file', () => {
       chosen: ['wikipedia'],
       source: 'takeout',
     });
+    // A Takeout file ends when it was exported: the top-up waits for an import of Chrome's history.
+    expect(await loadTopUp(db)).toEqual({});
     const sources = await read(db, ['visits'], (tx) => tx.objectStore('visits').getAll());
     expect(sources.map((visit) => visit.source)).toEqual(['takeout', 'takeout', 'takeout']);
   });

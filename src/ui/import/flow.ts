@@ -11,6 +11,7 @@ import { signal, type ReadonlySignal } from '@preact/signals';
 import type { ArchiveDb } from '../../db/index';
 import { run, scan, type HistoryApi, type HistoryScan, type ImportProgress, type ImportReport } from '../../import/history';
 import { scanTakeout, TakeoutError, type TakeoutReading, type TakeoutScan } from '../../import/takeout';
+import { markHistoryImported } from '../../import/topup';
 import { runV1, scanV1File, V1Error, type V1Report, type V1Scan } from '../../import/v1';
 
 /** A scan of Chrome's history, of a Takeout file or of a v1 export (each says what it made of the file). */
@@ -186,6 +187,12 @@ export function createImportFlow(options: FlowOptions): ImportFlow {
       if (options.batchSize !== undefined) runOptions.batchSize = options.batchSize;
       const db = await options.archive();
       const report = isV1(scanned) ? await runV1(db, scanned, runOptions) : await run(db, scanned, runOptions);
+      // A completed import of Chrome's history is where the automatic top-up starts (PLAN.md task 2.7).
+      if (sourceOf(scanned) === 'history' && !report.cancelled && scanned.readAt !== undefined) {
+        await markHistoryImported(db, scanned.readAt).catch((error: unknown) => {
+          console.error('WikiTrace: starting the top-up failed', error);
+        });
+      }
       state.value = { step: 'done', report, chosen, source: sourceOf(scanned) };
     } catch (error) {
       state.value = { step: 'failed', message: messageOf(error) };
