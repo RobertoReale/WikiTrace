@@ -389,8 +389,8 @@ with both visits.
 does not have them.
 
 **Change.** BRIEF.md sections 5 and 8, `wiki-links`. Fetch with `continue` across calls, saving
-the position so that a long article survives a restart. `src/core/hash.ts`: a 53-bit hash of the
-normalised title with its language. A link matches a page when its hash is among the page's
+the position so that a long article survives a restart. `src/core/hash.ts` (written by 3.2 for
+`titleHashes`): a 53-bit hash of the normalised title with its language. A link matches a page when its hash is among the page's
 `titleHashes`, which include the redirects into it.
 
 **Blast radius.** `src/enrich/wikipedia.ts`, `facts`.
@@ -793,7 +793,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 2.6 v1's data
 - [x] 2.7 Automatic top-up
 - [x] 3.1 The enrichment queue
-- [ ] 3.2 Wikipedia: identity and raw topics
+- [x] 3.2 Wikipedia: identity and raw topics
 - [ ] 3.3 Wikipedia: links between visited pages
 - [ ] 3.4 Treccani and Il Post
 - [ ] 3.5 Subjects across sites

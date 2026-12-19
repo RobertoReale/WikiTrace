@@ -283,8 +283,8 @@ the extension is installed with an empty archive, the dashboard opens on this ta
 (`dashboard.html#/import`).
 
 Enrichment (BRIEF.md section 8) runs through the queue in `src/background/queue.ts`. Its jobs, one
-per page and step, are in the `jobs` store; the steps are listed in `src/enrich/steps.ts`, empty
-until tasks 3.2 to 3.6 add theirs. Each host is a lane: one request at a time, at least 1 s after
+per page and step, are in the `jobs` store; the steps are listed in `src/enrich/steps.ts`, and
+tasks 3.3 to 3.6 add theirs. Each host is a lane: one request at a time, at least 1 s after
 the end of the previous one for Wikimedia and 3 s for Treccani and Il Post, the newest visits
 first. A 429 or 503 pauses the host for its `Retry-After`, or from 30 s doubling up to a day, and
 costs the job no attempt; any other failure is tried again after 30 s, doubling, and fails for
@@ -299,6 +299,16 @@ Wikimedia's `Api-User-Agent` naming this project. Under the header, the dashboar
 has the switch "Look pages up online" (setting `lookups`, which stops the queue at once, a request
 in flight included), says how many pages are waiting, and lists the lookups that failed, with
 Retry.
+
+The first step, `wiki-meta` (`src/enrich/wikipedia.ts`), asks each language edition of Wikipedia
+about 50 visited articles per call (`prop=cirrusdoc|pageprops|description|redirects`), following
+`normalized`, `redirects` and `continue`. It saves in `facts` the Wikidata id, the description, the
+article topics of `weighted_tags` (scores out of 1000 become 0 to 1; a page without `cirrusdoc`
+simply has none yet) and `titleHashes`: 53-bit hashes (`src/core/hash.ts`) of the page's title and
+of the redirects into it, with its language. A title that redirects, or that MediaWiki writes
+otherwise, becomes an alias of the page's own key through `mergePages`, so its visits join the
+target's. A namespace other than 0 makes the page `other`; a title that does not exist gets facts
+with status `missing` and is not asked about again.
 
 Technical decisions are logged in `docs/decisions.md`.
 

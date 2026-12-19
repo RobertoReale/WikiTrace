@@ -22,10 +22,22 @@ export interface RecordedPage {
   visitCount: number;
 }
 
+/** What enrichment saved about a page, with its hashes as a plain array. */
+export interface RecordedFacts {
+  key: string;
+  qid?: string;
+  description?: string;
+  rawTopics: Record<string, number>;
+  titleHashes: number[];
+  status: string;
+}
+
 export interface ArchiveReader {
   /** Every visit, oldest first. */
   visits(): Promise<RecordedVisit[]>;
   pages(): Promise<RecordedPage[]>;
+  aliases(): Promise<{ alias: string; key: string }[]>;
+  facts(): Promise<RecordedFacts[]>;
   saveSettings(changes: Partial<Settings>): Promise<Settings>;
 }
 
@@ -54,6 +66,30 @@ async function pages(): Promise<RecordedPage[]> {
   }
 }
 
+async function aliases(): Promise<{ alias: string; key: string }[]> {
+  const db = await openArchive();
+  try {
+    return await read(db, ['aliases'], (tx) => tx.objectStore('aliases').getAll());
+  } finally {
+    db.close();
+  }
+}
+
+async function facts(): Promise<RecordedFacts[]> {
+  const db = await openArchive();
+  try {
+    const all = await read(db, ['facts'], (tx) => tx.objectStore('facts').getAll());
+    return all.map(({ key, qid, description, rawTopics, titleHashes, status }) => {
+      const recorded: RecordedFacts = { key, rawTopics, titleHashes: [...titleHashes], status };
+      if (qid !== undefined) recorded.qid = qid;
+      if (description !== undefined) recorded.description = description;
+      return recorded;
+    });
+  } finally {
+    db.close();
+  }
+}
+
 async function save(changes: Partial<Settings>): Promise<Settings> {
   const db = await openArchive();
   try {
@@ -63,4 +99,4 @@ async function save(changes: Partial<Settings>): Promise<Settings> {
   }
 }
 
-(globalThis as unknown as { archiveReader: ArchiveReader }).archiveReader = { visits, pages, saveSettings: save };
+(globalThis as unknown as { archiveReader: ArchiveReader }).archiveReader = { visits, pages, aliases, facts, saveSettings: save };

@@ -137,6 +137,8 @@ test('a link followed in the same tab and one opened with Ctrl+click both record
 
 test('a link to a redirect is recorded from its origin, at the redirect and at its target, as one moment', async ({ context, extensionId }) => {
   const archive = await Archive.open(context, extensionId);
+  // What tracking records, before enrichment makes the redirect an alias (wiki-meta.spec.ts).
+  await archive.saveSettings({ lookups: false });
   const page = await context.newPage();
   await page.goto(ENTROPIA);
   await follow(page, 'Teoria del calore', CALORE);
