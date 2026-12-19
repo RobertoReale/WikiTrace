@@ -73,8 +73,11 @@ export interface Alias {
   key: string;
 }
 
-/** How far enrichment has got with a page. */
-export type FactsStatus = 'partial' | 'done' | 'failed';
+/**
+ * How far enrichment has got with a page. `missing`: the site says the page does not exist, which
+ * asking again will not change.
+ */
+export type FactsStatus = 'partial' | 'done' | 'failed' | 'missing';
 
 /** Store `facts`, keyed by `key`: what enrichment learnt about a page (BRIEF.md section 8). */
 export interface Facts {

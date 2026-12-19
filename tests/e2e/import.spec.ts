@@ -221,7 +221,8 @@ test('cancelling an import halfway leaves a consistent archive, and a second run
   expect(await tab.total('new')).toBe(fresh - added);
   expect(await tab.total('known')).toBe(reports - (fresh - added));
   await tab.startImport();
-  await expect(tab.report).toHaveAccessibleName('Import complete');
+  // Over 4,000 visits: their speed is the budget test's business, this one checks the result.
+  await expect(tab.report).toHaveAccessibleName('Import complete', { timeout: 60_000 });
   expect(await tab.reportCounts()).toEqual({ Added: fresh - added, 'Already there': reports - (fresh - added), 'Skipped because removed': 0 });
   expect(await tab.audit()).toEqual({ pages: new Set(history.keyOf.values()).size, visits: fresh, problems: [] });
 });

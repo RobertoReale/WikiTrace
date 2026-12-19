@@ -5,6 +5,7 @@
 import type { Job, JobStep, Page } from '../core/types';
 import type { ArchiveDb } from '../db/index';
 import type { EnrichRequest, HttpResult } from './http';
+import { wikiMeta } from './wikipedia';
 
 /** What became of one job. */
 export type JobOutcome =
@@ -46,4 +47,4 @@ export interface Step {
 }
 
 /** The steps the queue runs; each task of phase 3 adds its own. */
-export const STEPS: readonly Step[] = [];
+export const STEPS: readonly Step[] = [wikiMeta];

@@ -7,6 +7,8 @@
 // fixing the address, Treccani's pushState. Each page is visited once: two visits to one page
 // within 2 seconds are one visit (BRIEF.md section 5), so a visit imported by mistake would show
 // as a report joining the visit before, which the first import's `known` and `until` reveal.
+// Online lookups are off: the redirect must stay a page of its own here, not become an alias of
+// its target in the middle of a check (wiki-meta.spec.ts tests that).
 
 import type { BrowserContext, Page } from '@playwright/test';
 import { build } from 'esbuild';
@@ -146,7 +148,7 @@ async function browse(context: BrowserContext): Promise<void> {
 
 test('history browsed while tracking was paused is imported with its pages and origins, and a second import adds nothing', async ({ context, extensionId }) => {
   const importer = await Importer.open(context, extensionId);
-  await importer.saveSettings({ paused: true });
+  await importer.saveSettings({ paused: true, lookups: false });
   await browse(context);
   await importer.expectPreview([
     ['wikipedia', 6, 6, 6, 0, 0],
@@ -182,6 +184,7 @@ test('history browsed while tracking was paused is imported with its pages and o
 
 test('importing history over the visits live tracking recorded adds none', async ({ context, extensionId }) => {
   const importer = await Importer.open(context, extensionId);
+  await importer.saveSettings({ lookups: false });
   await browse(context);
   const live: Trail = [
     [key(ELENCO), undefined, 'typed'],
