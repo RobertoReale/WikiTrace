@@ -65,7 +65,8 @@ export async function serviceWorkerOf(context: BrowserContext): Promise<Worker> 
 export async function firstRunPage(context: BrowserContext): Promise<Page> {
   const isIt = (page: Page): boolean => page.url().startsWith('chrome-extension://') && page.url().endsWith('/dashboard.html#/import');
   let found: Page | undefined;
-  await expect.poll(() => (found = context.pages().find(isIt)) !== undefined, { message: 'the first-run tab opens on Import' }).toBe(true);
+  // Not a budget: the default 5 s ran out four times in one day on the owner's machine under load.
+  await expect.poll(() => (found = context.pages().find(isIt)) !== undefined, { message: 'the first-run tab opens on Import', timeout: 30_000 }).toBe(true);
   if (found === undefined) throw new Error('no first-run tab');
   await found.waitForLoadState('domcontentloaded');
   return found;

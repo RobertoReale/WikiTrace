@@ -380,6 +380,22 @@ after each step of which every old subject is pulled halfway back to its place. 
 ever NaN: points that coincide are moved apart, and a saved position that is not finite counts as
 none. The layout's constants are `LAYOUT_PARAMS` in `src/graph/params.ts`.
 
+All of this runs in the graph worker, never on a page's thread: `graph-worker.js`, a bundle of its
+own built from `src/worker/graph.worker.ts`, with its protocol typed in `src/worker/protocol.ts`.
+A page asks for a build with filters. The worker reads the archive itself and reports its stages.
+It sends the graph, then the positions as a transferred `Float32Array`: the first placement at
+once, the layout's progress about four times a second, then the final ones. Subjects travel as
+objects; edges travel as typed arrays of indexes, types and weights, and their reasons stay in the
+worker. The finished build is cached in `derived` as `graph`, under a fingerprint
+(`src/worker/fingerprint.ts`) of what the build reads, its filters and every parameter. An
+unchanged archive opens from there; a changed one is built again, starting from the cached
+clusters and positions. `CACHE_FORMAT` in `src/worker/cache.ts` is raised whenever the build, the
+clustering or the layout changes its output. The page's side is `GraphClient` in
+`src/ui/graph/client.ts`. The newest request wins, and whatever comes for an older one is dropped.
+A cancelled build that has not stopped within 250 ms is stopped by terminating the worker, since
+a layout step cannot be interrupted. A crash of the worker, or a build that fails, is reported
+with Retry.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---
