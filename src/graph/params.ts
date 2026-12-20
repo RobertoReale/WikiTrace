@@ -1,5 +1,5 @@
-// Every constant of the graph build (BRIEF.md section 10), in one object: the build takes it as an
-// argument, so a test can shrink a cap without building 10,000 subjects, and the cache of a
+// Every constant of the graph build and its clusters (BRIEF.md section 10), in one object: the
+// build and the clustering take it as an argument, so a test can shrink a cap without building 10,000 subjects, and the cache of a
 // build can be keyed on it.
 
 export interface GraphParams {
@@ -24,6 +24,16 @@ export interface GraphParams {
   maxNodes: number;
   /** The most edges a build shows: the heaviest. */
   maxEdges: number;
+  /** The seed of Louvain's random numbers, so that the same graph gives the same clusters. */
+  clusterSeed: number;
+  /** Louvain's resolution: above 1, more and smaller clusters. */
+  clusterResolution: number;
+  /** A cluster with fewer subjects joins the neighbour cluster it is most connected to. */
+  minClusterSize: number;
+  /** How many subjects, the most connected inside it, name a cluster. */
+  nameSubjects: number;
+  /** The share of members (Jaccard) a cluster must have in common with one of the last build to keep its id. */
+  keepJaccard: number;
 }
 
 export const GRAPH_PARAMS: Readonly<GraphParams> = Object.freeze({
@@ -38,4 +48,9 @@ export const GRAPH_PARAMS: Readonly<GraphParams> = Object.freeze({
   pruneKeep: 6,
   maxNodes: 10_000,
   maxEdges: 60_000,
+  clusterSeed: 0x5eed,
+  clusterResolution: 1,
+  minClusterSize: 5,
+  nameSubjects: 3,
+  keepJaccard: 0.3,
 });
