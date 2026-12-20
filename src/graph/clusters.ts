@@ -54,6 +54,8 @@ export interface Cluster {
   name: string;
   /** Whether `name` is the owner's. */
   named: boolean;
+  /** The name it has when the owner gives it none: what the Map shows again when a name is taken away. */
+  autoName: string;
   /** The topic most of its members have; `unsorted` only when none has one. */
   topic: PageTopic;
   /** The topic whose colour it is drawn in: its own when it is new, the one it had when it is matched. */
@@ -424,17 +426,19 @@ export function clusterGraph(build: GraphBuild, archive: ClusterArchive, previou
     const id = draft.id ?? '';
     const own = names.get(id);
     const label = draft.members.slice(0, params.nameSubjects).map((node) => nodes[node]?.label ?? '').join(', ');
-    return { id, members: draft.ids, name: own ?? label, named: own !== undefined, topic: draft.topic, colour: draft.colour ?? draft.topic, unconnected: false };
+    return { id, members: draft.ids, name: own ?? label, named: own !== undefined, autoName: label, topic: draft.topic, colour: draft.colour ?? draft.topic, unconnected: false };
   });
   for (const [topic, members] of unconnected) {
     const id = UNCONNECTED_PREFIX + topic;
     const own = names.get(id);
     const ranked = [...members].sort(rank);
+    const label = `Unconnected · ${topicName(topic)}`;
     clusters.push({
       id,
       members: ranked.map((node) => nodes[node]?.id ?? ''),
-      name: own ?? `Unconnected · ${topicName(topic)}`,
+      name: own ?? label,
       named: own !== undefined,
+      autoName: label,
       topic,
       colour: topic,
       unconnected: true,

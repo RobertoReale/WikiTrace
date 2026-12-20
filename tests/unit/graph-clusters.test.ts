@@ -292,6 +292,7 @@ describe('communities', () => {
       members: ['x2', 'x1'],
       name: 'Unconnected · Science & mathematics',
       named: false,
+      autoName: 'Unconnected · Science & mathematics',
       topic: 'science',
       colour: 'science',
       unconnected: true,

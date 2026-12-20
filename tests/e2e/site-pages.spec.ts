@@ -17,6 +17,12 @@ const ENTROPIA = 'https://www.treccani.it/enciclopedia/entropia/';
 const CALORE = 'https://www.treccani.it/enciclopedia/calore/';
 const FABBRICA = 'https://www.ilpost.it/2026/03/14/fabbrica-di-biciclette-valmora/';
 const ESTATE = 'https://www.ilpost.it/2026/07/02/estate-calda-termodinamica/';
+/**
+ * How long a page may wait for the enrichment queue. Not a budget: the queue waits 2 s of quiet
+ * after a page is recorded, then reads or fetches it, about 3 s in all on the owner's machine;
+ * the default 5 s ran out once under load, in a run where this test took 54 s instead of 15.
+ */
+const QUEUE_TIMEOUT = 30_000;
 
 function key(url: string): string {
   const identity = identifyPage(url);
@@ -80,7 +86,7 @@ test('a page read in its tab is not fetched again', async ({ bench, context, ext
   const tab = await context.newPage();
 
   await tab.goto(ENTROPIA);
-  await expect.poll(async () => (await archive.facts(key(ENTROPIA)))?.title, { message: 'the Treccani entry is read' }).toBe('entropia');
+  await expect.poll(async () => (await archive.facts(key(ENTROPIA)))?.title, { message: 'the Treccani entry is read', timeout: QUEUE_TIMEOUT }).toBe('entropia');
   expect(await archive.facts(key(ENTROPIA))).toMatchObject({
     work: 'Enciclopedia on line',
     categories: ['Scienze', 'Fisica'],
@@ -90,7 +96,7 @@ test('a page read in its tab is not fetched again', async ({ bench, context, ext
   });
 
   await tab.goto(FABBRICA);
-  await expect.poll(async () => (await archive.facts(key(FABBRICA)))?.categories, { message: 'the Il Post article is read' }).toEqual(['Economia']);
+  await expect.poll(async () => (await archive.facts(key(FABBRICA)))?.categories, { message: 'the Il Post article is read', timeout: QUEUE_TIMEOUT }).toEqual(['Economia']);
   expect(await archive.facts(key(FABBRICA))).toMatchObject({ title: 'Chiude la fabbrica di biciclette di Valmora', tags: ['biciclette', 'crisi industria'] });
 
   // Each page was loaded once, by its tab, and never fetched by the service worker.
@@ -107,12 +113,12 @@ test('an in-page navigation never stores the previous page’s facts under the n
   // Treccani: the entry is read in its tab, then the tab moves on with pushState, as following a
   // link there does; the old page's __NEXT_DATA__ stays in the document.
   await tab.goto(ENTROPIA);
-  await expect.poll(async () => (await archive.facts(key(ENTROPIA)))?.title, { message: 'the first entry is read' }).toBe('entropia');
+  await expect.poll(async () => (await archive.facts(key(ENTROPIA)))?.title, { message: 'the first entry is read', timeout: QUEUE_TIMEOUT }).toBe('entropia');
   await tab.evaluate(() => {
     history.pushState(null, '', '/enciclopedia/calore/');
   });
   await expect(tab).toHaveURL(CALORE);
-  await expect.poll(async () => (await archive.facts(key(CALORE)))?.title, { message: 'the second entry is read' }).toBe('calore');
+  await expect.poll(async () => (await archive.facts(key(CALORE)))?.title, { message: 'the second entry is read', timeout: QUEUE_TIMEOUT }).toBe('calore');
   expect(await archive.facts(key(CALORE))).toMatchObject({
     categories: ['Scienze', 'Fisica'],
     tags: ['temperatura'],
@@ -126,13 +132,13 @@ test('an in-page navigation never stores the previous page’s facts under the n
 
   // Il Post, the same way.
   await tab.goto(FABBRICA);
-  await expect.poll(async () => (await archive.facts(key(FABBRICA)))?.categories, { message: 'the first article is read' }).toEqual(['Economia']);
+  await expect.poll(async () => (await archive.facts(key(FABBRICA)))?.categories, { message: 'the first article is read', timeout: QUEUE_TIMEOUT }).toEqual(['Economia']);
   await tab.evaluate(() => {
     history.pushState(null, '', '/2026/07/02/estate-calda-termodinamica/');
     document.title = "Perché d'estate il caffè si raffredda più lentamente - Il Post";
   });
   await expect(tab).toHaveURL(ESTATE);
-  await expect.poll(async () => (await archive.facts(key(ESTATE)))?.categories, { message: 'the second article is read' }).toEqual(['Scienza']);
+  await expect.poll(async () => (await archive.facts(key(ESTATE)))?.categories, { message: 'the second article is read', timeout: QUEUE_TIMEOUT }).toEqual(['Scienza']);
   expect(await archive.facts(key(ESTATE))).toMatchObject({ title: "Perché d'estate il caffè si raffredda più lentamente", tags: ['termodinamica', 'calore'] });
   expect((await archive.pageOf(key(ESTATE)))?.title).toBe("Perché d'estate il caffè si raffredda più lentamente");
   expect(fetchesOf(bench, ESTATE)).toHaveLength(1);

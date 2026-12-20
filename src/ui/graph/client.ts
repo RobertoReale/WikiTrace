@@ -9,7 +9,7 @@
 // starts a new one. A crash of the worker, or a build that fails, is reported with Retry.
 
 import type { GraphEdge, GraphFilters } from '../../graph/build';
-import type { FromGraphWorker, GraphStage, GraphView, PositionsMessage, ToGraphWorker } from '../../worker/protocol';
+import type { BuildRequest, FromGraphWorker, GraphStage, GraphView, PositionsMessage, ToGraphWorker } from '../../worker/protocol';
 import { showToast } from '../toasts';
 
 /** The worker's file in the build, next to the dashboard (scripts/build.mjs). */
@@ -45,6 +45,8 @@ interface GraphRequest {
   id: number;
   filters: GraphFilters;
   handlers: GraphHandlers;
+  /** Whether the Map's bubbles are wanted too. */
+  map: boolean;
 }
 
 interface Stopping {
@@ -83,10 +85,13 @@ export class GraphClient {
     return this.current !== undefined;
   }
 
-  /** Asks for the graph within `filters`, abandoning any request before it. */
-  build(filters: GraphFilters, handlers: GraphHandlers = {}): void {
+  /**
+   * Asks for the graph within `filters`, abandoning any request before it; with the clusters
+   * placed as the Map's bubbles when `map`.
+   */
+  build(filters: GraphFilters, handlers: GraphHandlers = {}, { map = false }: { map?: boolean } = {}): void {
     const previous = this.current;
-    const request: GraphRequest = { id: this.nextId++, filters, handlers };
+    const request: GraphRequest = { id: this.nextId++, filters, handlers, map };
     this.current = request;
     this.last = request;
     if (previous) void this.stop(previous.id);
@@ -103,7 +108,7 @@ export class GraphClient {
 
   /** Asks again for the last graph asked for, in a new worker if the last one stopped working. */
   retry(): void {
-    if (this.last) this.build(this.last.filters, this.last.handlers);
+    if (this.last) this.build(this.last.filters, this.last.handlers, { map: this.last.map });
   }
 
   /**
@@ -129,7 +134,8 @@ export class GraphClient {
   }
 
   private send(request: GraphRequest): void {
-    const message: ToGraphWorker = { type: 'build', id: request.id, filters: request.filters };
+    const message: BuildRequest = { type: 'build', id: request.id, filters: request.filters };
+    if (request.map) message.map = true;
     this.ensureWorker().postMessage(message);
   }
 

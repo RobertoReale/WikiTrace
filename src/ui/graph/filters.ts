@@ -9,11 +9,15 @@
 // subjects show and its type is let in. A filter left out lets everything in; a filter that lets
 // nothing in hides everything, which the view says.
 //
+// The Map opens Explore limited to one cluster (task 5.4): a subject must then be in it too. The
+// cluster is named by its id, which stays from build to build while the cluster lasts.
+//
 // Kept apart from the view so that it is tested in plain Node.
 
 import { TOPICS, UNSORTED, type PageTopic } from '../../core/topics';
 import type { SiteId } from '../../core/types';
 import { EDGE_TYPES, type EdgeType, type GraphCounts, type GraphFilters } from '../../graph/build';
+import { CLUSTER_PREFIX } from '../../graph/clusters';
 import type { GraphView } from '../../worker/protocol';
 
 /** Every site a subject can be read on, in the order the interface shows them. */
@@ -32,6 +36,8 @@ export interface ExploreFilters {
   from?: string;
   /** The last day of the period, included, `YYYY-MM-DD` in local time; undefined: up to now. */
   to?: string;
+  /** The id of the one cluster shown, as the Map opens Explore (task 5.4); undefined: every cluster. */
+  cluster?: string;
 }
 
 /** Filters as a change or an address gives them, any of them perhaps undefined: `normalFilters` makes them `ExploreFilters`. */
@@ -72,9 +78,9 @@ export function hasPeriod(filters: ExploreFilters): boolean {
   return filters.from !== undefined || filters.to !== undefined;
 }
 
-/** Whether any of site, topic or edge type hides something. */
+/** Whether any of site, topic, edge type or cluster hides something. */
 export function hidesAny(filters: ExploreFilters): boolean {
-  return filters.sites !== undefined || filters.topics !== undefined || filters.edges !== undefined;
+  return filters.sites !== undefined || filters.topics !== undefined || filters.edges !== undefined || filters.cluster !== undefined;
 }
 
 /**
@@ -107,6 +113,7 @@ export function normalFilters(filters: FiltersInput): ExploreFilters {
   if (edges) result.edges = edges;
   if (filters.from !== undefined && dayStart(filters.from) !== undefined) result.from = filters.from;
   if (filters.to !== undefined && dayStart(filters.to) !== undefined) result.to = filters.to;
+  if (filters.cluster?.startsWith(CLUSTER_PREFIX) === true) result.cluster = filters.cluster;
   return result;
 }
 
@@ -122,16 +129,34 @@ function nodePasses(sites: ReadonlySet<SiteId> | undefined, topics: ReadonlySet<
   return (sites === undefined || node.sites.some((site) => sites.has(site))) && (topics === undefined || topics.has(node.topic));
 }
 
+/**
+ * Whether a subject is in the cluster `filters` limit the graph to: a cluster index, -1 for none,
+ * so that every subject passes, or NaN for a cluster this graph does not have, so that none does.
+ */
+function clusterLimit(view: GraphView, filters: ExploreFilters): number {
+  if (filters.cluster === undefined) return -1;
+  const index = view.clusters.findIndex((cluster) => cluster.id === filters.cluster);
+  return index < 0 ? Number.NaN : index;
+}
+
+const inCluster = (limit: number, node: GraphView['nodes'][number]): boolean => limit === -1 || node.cluster === limit;
+
 const setOf = <T>(values: readonly T[] | undefined): ReadonlySet<T> | undefined => (values === undefined ? undefined : new Set(values));
+
+/** The name of the cluster `filters` limit the graph to, if this graph has it. */
+export function clusterName(view: GraphView | undefined, filters: ExploreFilters): string | undefined {
+  return filters.cluster === undefined ? undefined : view?.clusters.find((cluster) => cluster.id === filters.cluster)?.name;
+}
 
 export function visibilityOf(view: GraphView, filters: ExploreFilters): Visibility {
   const sites = setOf(filters.sites);
   const topics = setOf(filters.topics);
   const types = setOf(filters.edges);
+  const limit = clusterLimit(view, filters);
   const nodes = new Uint8Array(view.nodes.length);
   let shownNodes = 0;
   view.nodes.forEach((node, i) => {
-    if (nodePasses(sites, topics, node)) {
+    if (inCluster(limit, node) && nodePasses(sites, topics, node)) {
       nodes[i] = 1;
       shownNodes++;
     }
@@ -203,8 +228,10 @@ export function capsNote(counts: GraphCounts): string {
 export function filterCounts(view: GraphView, filters: ExploreFilters, visibility: Visibility): FilterCounts {
   const sites = setOf(filters.sites);
   const topics = setOf(filters.topics);
+  const limit = clusterLimit(view, filters);
   const counts: FilterCounts = { topics: new Map(), sites: new Map(), edges: new Map() };
   for (const node of view.nodes) {
+    if (!inCluster(limit, node)) continue;
     if (nodePasses(sites, undefined, node)) counts.topics.set(node.topic, (counts.topics.get(node.topic) ?? 0) + 1);
     if (nodePasses(undefined, topics, node)) for (const site of node.sites) counts.sites.set(site, (counts.sites.get(site) ?? 0) + 1);
   }

@@ -209,6 +209,23 @@ describe('GraphClient', () => {
     expect(seen).toEqual(['failed:Out of memory', 'done:false']);
   });
 
+  it('asks for the Map\'s bubbles only when told to, and again on Retry', () => {
+    const graphs = client();
+    const { handlers } = recorder();
+    graphs.build({}, handlers, { map: true });
+    const worker = workers[0];
+    if (!worker) throw new Error('no worker');
+    worker.answer({ type: 'error', id: 1, message: 'The archive is unavailable' });
+    graphs.retry();
+    graphs.build({}, handlers);
+    expect(worker.received).toEqual([
+      { type: 'build', id: 1, filters: {}, map: true },
+      { type: 'build', id: 2, filters: {}, map: true },
+      { type: 'cancel', id: 2 },
+      { type: 'build', id: 3, filters: {} },
+    ]);
+  });
+
   it('reports a build that failed in the worker with Retry, in the same worker', () => {
     const graphs = client();
     const { seen, handlers } = recorder();

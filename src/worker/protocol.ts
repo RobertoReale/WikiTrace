@@ -12,6 +12,7 @@
 import type { PageTopic } from '../core/topics';
 import type { GraphCounts, GraphEdge, GraphFilters, GraphNode } from '../graph/build';
 import type { Cluster } from '../graph/clusters';
+import type { ClusterMap } from '../graph/map';
 
 // ---------------------------------------------------------------------------------------------
 // Page to worker
@@ -25,6 +26,12 @@ export interface BuildRequest {
   /** Chosen by the page, increasing: every answer carries it, so answers to an older request can be told apart. */
   id: number;
   filters: GraphFilters;
+  /**
+   * Whether the Map's view is wanted (PLAN.md task 5.4): the clusters placed as bubbles, and no
+   * subjects or edges, which the Map does not draw. Only the Map asks: the placing is quick, yet
+   * it would delay every other view's first positions. The build is the same, and so is its cache.
+   */
+  map?: boolean;
 }
 
 /** Stop the build `id` as soon as possible; the worker answers `cancelled`. */
@@ -83,11 +90,14 @@ export interface GraphViewEdges {
 }
 
 export interface GraphView {
-  /** In the build's order, which is the order of every `positions` array. */
+  /** In the build's order, which is the order of every `positions` array. Empty in the Map's view. */
   nodes: GraphViewNode[];
+  /** Empty in the Map's view. */
   edges: GraphViewEdges;
   /** The largest first, then in id order. */
   clusters: GraphViewCluster[];
+  /** The clusters placed as bubbles, in the Map's view only (PLAN.md task 5.4): a layout, so made here. */
+  map?: ClusterMap;
   counts: GraphCounts;
 }
 
