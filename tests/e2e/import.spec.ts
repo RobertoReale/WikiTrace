@@ -4,13 +4,15 @@
 // `chrome.history.addUrl` (import-driver.ts, bundled here and run in the dashboard page). A Google
 // Takeout file (BRIEF.md section 7.3), invented, is chosen in the page and read in the built worker.
 
-import type { Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { build } from 'esbuild';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { identifyPage } from '../../src/core/keys';
 import { historyPreset } from '../fixtures/archive';
 import type { ArchiveReader } from './archive-reader';
-import { expect, firstRunPage, root, test } from './harness';
+import { built, expect, firstRunPage, root, serviceWorkerOf, test } from './harness';
 import type { Audit, ImportDriver } from './import-driver';
 
 const ELENCO = 'https://it.wikipedia.org/wiki/Elenco_di_grandezze_di_prova';
@@ -228,16 +230,44 @@ test('cancelling an import halfway leaves a consistent archive, and a second run
   expect(await tab.audit()).toEqual({ pages: new Set(history.keyOf.values()).size, visits: fresh, problems: [] });
 });
 
-test('the history preset, 20,000 entries with 5,000 on our sites, is scanned and imported within the budget', async ({ context, extensionId }) => {
-  test.setTimeout(180_000);
+/**
+ * The Import tab in a new dashboard page of a browser just started on an empty archive. The
+ * first-run tab it opened is closed first, as the `context` fixture does: a second dashboard
+ * would recount the archive after every batch of the import.
+ */
+async function openImport(context: BrowserContext): Promise<ImportTab> {
+  await (await firstRunPage(context)).close();
   const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/dashboard.html#/import`);
-  const tab = await ImportTab.on(page);
+  await page.goto(`chrome-extension://${new URL((await serviceWorkerOf(context)).url()).host}/dashboard.html#/import`);
+  return ImportTab.on(page);
+}
+
+test('the history preset, 20,000 entries with 5,000 on our sites, is scanned and imported within the budget', async ({ bench }) => {
+  test.setTimeout(240_000);
   const history = historyPreset();
   expect(history.entries).toHaveLength(20_000);
-  await tab.addToHistory(history.entries.map((entry) => entry.url));
-  expect(await page.evaluate(() => (globalThis as unknown as Global).importDriver.historySize())).toBeGreaterThanOrEqual(20_000);
+  // Chromium goes on digesting 20,000 addresses added at once for a while after they are readable,
+  // and a scan started then took 9 to 14 s instead of 3 to 4. Closing the browser lets it finish,
+  // as record.spec.ts does for the archive: the scan below reads a history at rest, as the owner's is.
+  const profile = mkdtempSync(join(tmpdir(), 'wikitrace-history-'));
+  let context: BrowserContext | undefined;
+  try {
+    context = await bench.launch(built, profile);
+    const filling = await openImport(context);
+    await filling.addToHistory(history.entries.map((entry) => entry.url));
+    await context.close();
+    context = await bench.launch(built, profile);
+    const tab = await openImport(context);
+    expect(await tab.page.evaluate(() => (globalThis as unknown as Global).importDriver.historySize())).toBeGreaterThanOrEqual(20_000);
+    await measureHistoryImport(tab, history);
+  } finally {
+    // Closed first: an open browser holds the profile's files.
+    await context?.close();
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
 
+async function measureHistoryImport(tab: ImportTab, history: ReturnType<typeof historyPreset>): Promise<void> {
   const scanStart = Date.now();
   await tab.scan();
   const scanned = Date.now() - scanStart;
@@ -252,7 +282,7 @@ test('the history preset, 20,000 entries with 5,000 on our sites, is scanned and
   expect(scanned + imported).toBeLessThanOrEqual(IMPORT_BUDGET_MS);
   expect(await tab.reportCounts()).toEqual({ Added: fresh, 'Already there': reports - fresh, 'Skipped because removed': 0 });
   expect(await tab.audit()).toEqual({ pages: new Set(history.keyOf.values()).size, visits: fresh, problems: [] });
-});
+}
 
 test('a Takeout file is read in the worker into the same preview, imported as takeout, and a file that is not Takeout is refused', async ({ context, extensionId }) => {
   const page = await context.newPage();

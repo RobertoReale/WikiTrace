@@ -1,0 +1,133 @@
+// The graph worker's message protocol (BRIEF.md section 12, PLAN.md task 4.4): what the page asks
+// for and what the worker answers. Building, clustering and layout run only in the worker
+// (PLAN.md section 2, invariant 4), so everything the page receives must be cheap to take in on
+// its own thread.
+//
+// That decides the shape of `GraphView`. Structured clone unpacks objects one by one on the
+// receiving thread: on `large`, the build's 45,000 edges as objects took 100 to 300 ms to unpack,
+// as typed arrays nothing. So edges travel as parallel typed arrays and their reasons stay in the
+// worker; the 10,000 subjects, which a renderer and a search need as text, travel as objects
+// (about 20 ms). Positions are a `Float32Array` whose buffer is transferred, not copied.
+
+import type { PageTopic } from '../core/topics';
+import type { GraphCounts, GraphFilters, GraphNode } from '../graph/build';
+import type { Cluster } from '../graph/clusters';
+
+// ---------------------------------------------------------------------------------------------
+// Page to worker
+
+/**
+ * Build the graph within `filters`, or open it from the cache when the archive and the
+ * parameters have not changed since the last build. A new `build` supersedes every earlier one.
+ */
+export interface BuildRequest {
+  type: 'build';
+  /** Chosen by the page, increasing: every answer carries it, so answers to an older request can be told apart. */
+  id: number;
+  filters: GraphFilters;
+}
+
+/** Stop the build `id` as soon as possible; the worker answers `cancelled`. */
+export interface CancelRequest {
+  type: 'cancel';
+  id: number;
+}
+
+export type ToGraphWorker = BuildRequest | CancelRequest;
+
+// ---------------------------------------------------------------------------------------------
+// Worker to page
+
+/** What the worker is doing before the layout's own progress, which `positions` reports. */
+export type GraphStage = 'reading' | 'building' | 'clustering' | 'placing';
+
+/** A subject as the page receives it: the build's node with its cluster and topic. */
+export interface GraphViewNode extends GraphNode {
+  /** Its cluster's index in `GraphView.clusters`. */
+  cluster: number;
+  /** Its topic: its pages' best, else its neighbours' majority, else `unsorted`. */
+  topic: PageTopic;
+}
+
+/** A cluster as the page receives it: its members are the nodes whose `cluster` is its index. */
+export interface GraphViewCluster extends Omit<Cluster, 'members'> {
+  /** How many subjects it has. */
+  size: number;
+}
+
+/**
+ * The build's edges, edge `i` at index `i` of each array, in the build's order. Each edge's reason
+ * stays in the worker: the page asks for the few it shows.
+ */
+export interface GraphViewEdges {
+  /** Index of the source in `GraphView.nodes`. */
+  source: Uint32Array;
+  /** Index of the target in `GraphView.nodes`. */
+  target: Uint32Array;
+  /** Index of the type in `EDGE_TYPES`. */
+  type: Uint8Array;
+  weight: Float32Array;
+}
+
+export interface GraphView {
+  /** In the build's order, which is the order of every `positions` array. */
+  nodes: GraphViewNode[];
+  edges: GraphViewEdges;
+  /** The largest first, then in id order. */
+  clusters: GraphViewCluster[];
+  counts: GraphCounts;
+}
+
+/** Where the build is, before the layout starts. */
+export interface ProgressMessage {
+  type: 'progress';
+  id: number;
+  stage: GraphStage;
+}
+
+/** The graph, once built and clustered or read from the cache. Positions follow. */
+export interface GraphMessage {
+  type: 'graph';
+  id: number;
+  graph: GraphView;
+  /** Whether it came from the cache: then one final `positions` follows at once. */
+  cached: boolean;
+}
+
+/**
+ * Positions of every node, x then y in the order of `GraphView.nodes`: the first placement at
+ * once, then the layout's progress about four times a second, then the final ones. The buffer is
+ * transferred.
+ */
+export interface PositionsMessage {
+  type: 'positions';
+  id: number;
+  xy: Float32Array;
+  /** Layout iterations made so far, and in all: `completed / total` is the progress to show. */
+  completed: number;
+  total: number;
+  /** Whether these are the last positions of this build. */
+  final: boolean;
+}
+
+/** The build is finished, and saved in the cache when it was not read from it. */
+export interface DoneMessage {
+  type: 'done';
+  id: number;
+  cached: boolean;
+}
+
+/** The build stopped because it was cancelled or superseded; nothing more comes for it. */
+export interface CancelledMessage {
+  type: 'cancelled';
+  id: number;
+}
+
+/** The build failed; nothing more comes for it. The worker itself goes on working. */
+export interface ErrorMessage {
+  type: 'error';
+  id: number;
+  message: string;
+}
+
+export type FromGraphWorker = ProgressMessage | GraphMessage | PositionsMessage | DoneMessage | CancelledMessage | ErrorMessage;
