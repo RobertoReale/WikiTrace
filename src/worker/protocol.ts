@@ -10,7 +10,7 @@
 // (about 20 ms). Positions are a `Float32Array` whose buffer is transferred, not copied.
 
 import type { PageTopic } from '../core/topics';
-import type { GraphCounts, GraphFilters, GraphNode } from '../graph/build';
+import type { GraphCounts, GraphEdge, GraphFilters, GraphNode } from '../graph/build';
 import type { Cluster } from '../graph/clusters';
 
 // ---------------------------------------------------------------------------------------------
@@ -33,7 +33,20 @@ export interface CancelRequest {
   id: number;
 }
 
-export type ToGraphWorker = BuildRequest | CancelRequest;
+/**
+ * The edges of one subject, with their reasons, in the graph the worker last sent (PLAN.md task
+ * 5.2): what a subject's panel lists. Answered at once, even while a build runs, without
+ * superseding it.
+ */
+export interface ConnectionsRequest {
+  type: 'connections';
+  /** Chosen by the page, increasing, in a sequence of its own: the answer carries it. */
+  id: number;
+  /** The subject's id. */
+  node: string;
+}
+
+export type ToGraphWorker = BuildRequest | CancelRequest | ConnectionsRequest;
 
 // ---------------------------------------------------------------------------------------------
 // Worker to page
@@ -130,4 +143,16 @@ export interface ErrorMessage {
   message: string;
 }
 
-export type FromGraphWorker = ProgressMessage | GraphMessage | PositionsMessage | DoneMessage | CancelledMessage | ErrorMessage;
+/** The answer to a `connections` request. */
+export interface ConnectionsMessage {
+  type: 'connections';
+  id: number;
+  node: string;
+  /**
+   * The edges whose source or target is `node`, in the build's order, with their reasons; null
+   * when the worker holds no graph with that subject, as after a restart, before the next graph.
+   */
+  edges: GraphEdge[] | null;
+}
+
+export type FromGraphWorker = ProgressMessage | GraphMessage | PositionsMessage | DoneMessage | CancelledMessage | ErrorMessage | ConnectionsMessage;

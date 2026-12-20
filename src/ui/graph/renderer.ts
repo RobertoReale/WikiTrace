@@ -18,6 +18,12 @@
 //
 // Sigma is about 900 KB of code, so this module is loaded only when a view draws, with `import()`:
 // a page that only reads the archive, or runs the graph worker, never evaluates it.
+//
+// Asking why (PLAN.md task 5.2): hovering a subject, or choosing one, fades every subject and
+// edge outside its neighbourhood, through a state of sigma's own (`isFaded`) that the styles
+// read, so no style becomes a function. Clicking a subject tells the view, which opens its panel.
+// Dragging a subject pins it where it is dropped: the view saves the pin, and the worker's
+// positions no longer move it.
 
 import Graph from 'graphology';
 import Sigma, { DEFAULT_STYLES } from 'sigma';
@@ -27,6 +33,7 @@ import type { GraphView } from '../../worker/protocol';
 import type { Theme } from '../theme';
 import { CLUSTER_NAMES_FROM_RATIO, clusterCentres, edgeSize, NAMED_CLUSTER_MIN_SIZE, nodeSize, placeClusterNames, type NameCandidate } from './drawing';
 import { PALETTES, type GraphPalette } from './palette';
+import type { Pin, Pins } from './pins';
 import { canDraw, WebGLUnavailable } from './webgl';
 
 /** A subject is labelled once it is drawn at least this wide, in pixels: the most visited at once, the rest as you zoom in. */
@@ -37,6 +44,9 @@ const MAX_RATIO = 3;
 /** One click on Zoom in or Zoom out. */
 const ZOOM_FACTOR = 1.6;
 const CAMERA_MS = 250;
+/** Moving to a subject zooms in at least this far (sigma's ratio), so that its neighbours can be read. */
+const FOCUS_RATIO = 0.35;
+const FOCUS_MS = 400;
 
 interface NodeAttributes {
   x: number;
@@ -56,7 +66,21 @@ interface EdgeAttributes {
 
 type SubjectGraph = Graph<NodeAttributes, EdgeAttributes>;
 
+/** A state of sigma's own, on subjects and edges: set back, outside the neighbourhood of the subject hovered or chosen. */
+interface FadeState {
+  isFaded: boolean;
+}
+
+/** The graph's own attributes, none here: graphology's default, named without importing its types package. */
+type GraphAttributes = SubjectGraph extends Graph<NodeAttributes, EdgeAttributes, infer G> ? G : never;
+
+type SubjectSigma = Sigma<NodeAttributes, EdgeAttributes, GraphAttributes, FadeState, FadeState>;
+
 export interface RendererEvents {
+  /** A subject was clicked (not dragged). */
+  onClickNode?(id: string): void;
+  /** A subject was dragged and dropped at `pin`, in the layout's coordinates. */
+  onPinned?(id: string, pin: Pin): void;
   /** The camera moved: `zoom` is 1 for the whole graph, 2 for twice as close. */
   onZoom?(zoom: number): void;
   /** The browser took the WebGL context away; the picture is gone until it is restored. */
@@ -65,18 +89,31 @@ export interface RendererEvents {
   onContextRestored?(): void;
 }
 
+/** A value for a subject that is hovered or chosen, and another for the rest; a list of states in sigma means all of them. */
+function hoveredOr<T>(then: T, otherwise: T) {
+  return { whenState: 'isHovered' as const, then, else: { whenState: 'isHighlighted' as const, then, else: otherwise } };
+}
+
 function stylesOf(palette: GraphPalette) {
   return {
     nodes: [
       DEFAULT_STYLES.nodes,
       {
-        color: { attribute: 'topic', dict: palette.topics, defaultValue: palette.topics.unsorted },
+        color: { whenState: 'isFaded' as const, then: palette.fadedNode, else: { attribute: 'topic', dict: palette.topics, defaultValue: palette.topics.unsorted } },
         labelColor: palette.label,
+        // The chosen subject is labelled as a hovered one is; faded ones are not labelled.
+        labelVisibility: { whenState: 'isFaded' as const, then: 'hidden' as const, else: hoveredOr<'visible' | 'auto'>('visible', 'auto') },
+        backdropVisibility: hoveredOr<'visible' | 'hidden'>('visible', 'hidden'),
+        depth: hoveredOr<'topNodes' | 'nodes'>('topNodes', 'nodes'),
         // Behind a hovered subject's label: the default is white, which hides light text.
         backdropColor: palette.background,
+        cursor: 'pointer',
       },
     ],
-    edges: [DEFAULT_STYLES.edges, { color: { attribute: 'kind', dict: palette.edges, defaultValue: palette.edges.link } }],
+    edges: [
+      DEFAULT_STYLES.edges,
+      { color: { whenState: 'isFaded' as const, then: palette.fadedEdge, else: { attribute: 'kind', dict: palette.edges, defaultValue: palette.edges.link } } },
+    ],
   };
 }
 
@@ -91,14 +128,16 @@ const SETTINGS = {
   maxCameraRatio: MAX_RATIO,
   minEdgeThickness: 0.6,
   stagePadding: 24,
+  enableNodeDrag: true,
 } as const;
 
-function graphOf(view: GraphView, xy: Float32Array): SubjectGraph {
+function graphOf(view: GraphView, xy: Float32Array, pins: Pins): SubjectGraph {
   const graph: SubjectGraph = new Graph({ type: 'mixed', multi: true, allowSelfLoops: true });
   view.nodes.forEach((node, index) => {
+    const pin = pins.get(node.id);
     graph.addNode(node.id, {
-      x: xy[2 * index] ?? 0,
-      y: xy[2 * index + 1] ?? 0,
+      x: pin?.x ?? xy[2 * index] ?? 0,
+      y: pin?.y ?? xy[2 * index + 1] ?? 0,
       size: nodeSize(node.visits),
       label: node.label,
       topic: node.topic,
@@ -120,14 +159,23 @@ function graphOf(view: GraphView, xy: Float32Array): SubjectGraph {
 }
 
 export class GraphRenderer {
-  private readonly sigma: Sigma<NodeAttributes, EdgeAttributes>;
+  private readonly sigma: SubjectSigma;
   private readonly names: HTMLElement;
   private readonly spans: HTMLSpanElement[] = [];
   private readonly resizing: ResizeObserver;
   private view: GraphView;
+  /** The worker's latest positions, where an unpinned subject goes back to. */
+  private xy: Float32Array;
+  private pins: Map<string, Pin>;
   private clusterOf: Uint32Array;
   /** x then y of each cluster's centre, in graph coordinates. */
   private centres: Float64Array;
+  private hovered: string | undefined;
+  private selected: string | undefined;
+  /** The subject whose neighbourhood is shown, if any: the hovered one, else the chosen one. */
+  private focused: string | undefined;
+  /** A drag just ended: the click that the browser sends with its mouse-up is no click on the subject. */
+  private dropped = false;
   private lost = false;
   private killed = false;
 
@@ -135,9 +183,9 @@ export class GraphRenderer {
    * Draws `view` at the positions `xy` (x then y of each node, in the order of `view.nodes`) inside
    * `container`, which must have a size. Throws `WebGLUnavailable` when there is nothing to draw with.
    */
-  static create(container: HTMLElement, view: GraphView, xy: Float32Array, theme: Theme, events: RendererEvents = {}): GraphRenderer {
+  static create(container: HTMLElement, view: GraphView, xy: Float32Array, theme: Theme, events: RendererEvents = {}, pins: Pins = new Map()): GraphRenderer {
     if (!canDraw()) throw new WebGLUnavailable('This browser has WebGL turned off.');
-    return new GraphRenderer(container, view, xy, theme, events);
+    return new GraphRenderer(container, view, xy, theme, events, pins);
   }
 
   private constructor(
@@ -146,12 +194,20 @@ export class GraphRenderer {
     xy: Float32Array,
     theme: Theme,
     private readonly events: RendererEvents,
+    pins: Pins,
   ) {
     this.view = view;
+    this.xy = xy;
+    this.pins = new Map(pins);
     this.clusterOf = Uint32Array.from(view.nodes, (node) => node.cluster);
     this.centres = clusterCentres(xy, this.clusterOf, view.clusters.length);
     try {
-      this.sigma = new Sigma(graphOf(view, xy), container, { styles: stylesOf(PALETTES[theme]), settings: SETTINGS });
+      this.sigma = new Sigma(graphOf(view, xy, this.pins), container, {
+        styles: stylesOf(PALETTES[theme]),
+        settings: SETTINGS,
+        customNodeState: { isFaded: false },
+        customEdgeState: { isFaded: false },
+      });
     } catch (error) {
       // Sigma may have left half its layers behind.
       container.replaceChildren();
@@ -175,6 +231,33 @@ export class GraphRenderer {
     this.sigma.getCamera().on('updated', (state) => {
       this.events.onZoom?.(1 / state.ratio);
     });
+    this.sigma.on('enterNode', ({ node }) => {
+      this.hovered = node;
+      this.showNeighbourhood();
+    });
+    this.sigma.on('leaveNode', () => {
+      this.hovered = undefined;
+      this.showNeighbourhood();
+    });
+    this.sigma.on('clickNode', ({ node }) => {
+      if (this.dropped) return;
+      this.events.onClickNode?.(node);
+    });
+    this.sigma.on('nodeDragStart', () => {
+      this.dropped = false;
+    });
+    this.sigma.on('nodeDragEnd', ({ node }) => {
+      const graph = this.sigma.getGraph();
+      if (!graph.hasNode(node)) return;
+      const pin = { x: graph.getNodeAttribute(node, 'x'), y: graph.getNodeAttribute(node, 'y') };
+      this.pins.set(node, pin);
+      this.dropped = true;
+      // The browser's click follows the mouse-up in the same task; anything after it is a new click.
+      setTimeout(() => {
+        this.dropped = false;
+      }, 0);
+      this.events.onPinned?.(node, pin);
+    });
     // Sigma follows the window's size; the view's own can change without it.
     this.resizing = new ResizeObserver(() => {
       if (!this.killed) this.sigma.scheduleRender();
@@ -187,11 +270,13 @@ export class GraphRenderer {
     return this.lost;
   }
 
-  /** Moves every node to `xy`, in the order of the graph's nodes, without rebuilding anything. */
+  /** Moves every node to `xy`, in the order of the graph's nodes, without rebuilding anything; pinned and dragged ones stay. */
   setPositions(xy: Float32Array): void {
     if (this.killed || xy.length !== this.view.nodes.length * 2) return;
+    this.xy = xy;
     this.sigma.getGraph().updateEachNodeAttributes(
-      (_key, attributes) => {
+      (key, attributes) => {
+        if (this.pins.has(key) || this.sigma.getNodeState(key).isDragged) return attributes;
         attributes.x = xy[2 * attributes.index] ?? attributes.x;
         attributes.y = xy[2 * attributes.index + 1] ?? attributes.y;
         return attributes;
@@ -201,14 +286,90 @@ export class GraphRenderer {
     this.centres = clusterCentres(xy, this.clusterOf, this.view.clusters.length);
   }
 
-  /** Draws another graph in place of this one, at the positions `xy`, and shows all of it. */
-  setGraph(view: GraphView, xy: Float32Array): void {
+  /**
+   * Draws another graph in place of this one, at the positions `xy`. Shows all of it, unless
+   * `keepCamera`: then the camera stays where the owner left it, as after a change of topic.
+   */
+  setGraph(view: GraphView, xy: Float32Array, keepCamera = false): void {
     if (this.killed) return;
     this.view = view;
+    this.xy = xy;
     this.clusterOf = Uint32Array.from(view.nodes, (node) => node.cluster);
     this.centres = clusterCentres(xy, this.clusterOf, view.clusters.length);
-    this.sigma.setGraph(graphOf(view, xy));
-    this.sigma.getCamera().setState({ x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    const camera = this.sigma.getCamera().getState();
+    const graph = graphOf(view, xy, this.pins);
+    this.sigma.setGraph(graph);
+    // Sigma 4.1.2's `setGraph` leaves its node-drag manager on the old graph, so a drag after a
+    // rebuild moved a node nobody draws (decision 5.2). Pointed at the new one while that lasts.
+    const internals = (this.sigma as unknown as { internals?: { dragManager?: { graph?: unknown } } }).internals;
+    if (internals?.dragManager && 'graph' in internals.dragManager) internals.dragManager.graph = graph;
+    this.sigma.getCamera().setState(keepCamera ? camera : { x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    if (this.hovered !== undefined && !graph.hasNode(this.hovered)) this.hovered = undefined;
+    if (this.selected !== undefined && !graph.hasNode(this.selected)) this.selected = undefined;
+    this.focused = undefined;
+    this.showNeighbourhood(true);
+  }
+
+  /** Chooses the subject `id`, whose neighbourhood stays shown while nothing is hovered; undefined chooses none. */
+  setSelected(id: string | undefined): void {
+    if (this.killed) return;
+    const graph = this.sigma.getGraph();
+    const next = id !== undefined && graph.hasNode(id) ? id : undefined;
+    if (next === this.selected) return;
+    if (this.selected !== undefined && graph.hasNode(this.selected)) this.sigma.setNodeState(this.selected, { isHighlighted: false });
+    this.selected = next;
+    if (next !== undefined) this.sigma.setNodeState(next, { isHighlighted: true });
+    this.showNeighbourhood();
+  }
+
+  /** Moves the camera to the subject `id`, zooming in if it is far out. */
+  focusNode(id: string): void {
+    if (this.killed || !this.sigma.getGraph().hasNode(id)) return;
+    const data = this.sigma.getNodeDisplayData(id);
+    if (!data) return;
+    const camera = this.sigma.getCamera();
+    void camera.animate({ x: data.x, y: data.y, ratio: Math.min(camera.ratio, FOCUS_RATIO) }, { duration: FOCUS_MS });
+  }
+
+  /** Colours the subject `id` in `topic` at once, before the rebuild that the change of topic starts. */
+  setNodeTopic(id: string, topic: PageTopic): void {
+    const graph = this.sigma.getGraph();
+    if (!this.killed && graph.hasNode(id)) graph.setNodeAttribute(id, 'topic', topic);
+  }
+
+  /** Whether the subject `id` is pinned. */
+  isPinned(id: string): boolean {
+    return this.pins.has(id);
+  }
+
+  /** Lets the subject `id` go back to where the layout puts it. */
+  unpin(id: string): void {
+    if (this.killed || !this.pins.delete(id)) return;
+    const graph = this.sigma.getGraph();
+    if (!graph.hasNode(id)) return;
+    const index = graph.getNodeAttribute(id, 'index');
+    graph.mergeNodeAttributes(id, { x: this.xy[2 * index] ?? 0, y: this.xy[2 * index + 1] ?? 0 });
+  }
+
+  /**
+   * Fades every subject and edge outside the neighbourhood of the hovered subject, or else of the
+   * chosen one; with neither, fades nothing. `force` redoes it for a graph just set.
+   */
+  private showNeighbourhood(force = false): void {
+    if (this.killed) return;
+    const focus = this.hovered ?? this.selected;
+    if (focus === this.focused && !force) return;
+    this.focused = focus;
+    const graph = this.sigma.getGraph();
+    if (focus === undefined) {
+      this.sigma.setNodesState(graph.nodes(), { isFaded: false });
+      this.sigma.setEdgesState(graph.edges(), { isFaded: false, isHighlighted: false });
+      return;
+    }
+    this.sigma.setNodesState(graph.nodes(), { isFaded: true });
+    this.sigma.setNodesState([focus, ...graph.neighbors(focus)], { isFaded: false });
+    this.sigma.setEdgesState(graph.edges(), { isFaded: true, isHighlighted: false });
+    this.sigma.setEdgesState(graph.edges(focus), { isFaded: false, isHighlighted: true });
   }
 
   setTheme(theme: Theme): void {

@@ -10,7 +10,7 @@
 // for good: it terminates the worker (src/ui/graph/client.ts).
 
 import { openArchive, type ArchiveDb } from '../db/index';
-import { buildGraph } from '../graph/build';
+import { buildGraph, type GraphBuild, type GraphEdge } from '../graph/build';
 import { clusterGraph } from '../graph/clusters';
 import { startLayout } from '../graph/layout';
 import { CACHE_FORMAT, graphFingerprint, readArchive, savedPositions, writeCache, type CachedGraph } from './cache';
@@ -57,6 +57,11 @@ export class GraphRunner {
   private readonly jobs = new Map<number, Job>();
   private chain: Promise<void> = Promise.resolve();
   private connection: Promise<ArchiveDb> | undefined;
+  /**
+   * The build of the last graph sent to the page, kept for its reasons: the page receives the
+   * edges without them (protocol.ts) and asks for those of the subject it shows.
+   */
+  private latest: GraphBuild | undefined;
 
   constructor(options: RunnerOptions) {
     this.post = options.post;
@@ -66,7 +71,9 @@ export class GraphRunner {
 
   /** Handles one message from the page. */
   receive(message: ToGraphWorker): void {
-    if (message.type === 'build') {
+    if (message.type === 'connections') {
+      this.post({ type: 'connections', id: message.id, node: message.node, edges: this.connectionsOf(message.node) });
+    } else if (message.type === 'build') {
       for (const job of this.jobs.values()) job.stopped = true;
       const job: Job = { request: message, stopped: false };
       this.jobs.set(message.id, job);
@@ -77,6 +84,13 @@ export class GraphRunner {
       // Finished or never asked for: it is stopped already.
       else this.post({ type: 'cancelled', id: message.id });
     }
+  }
+
+  /** The edges of `node` in the last graph sent, or null when that graph has no such subject. */
+  private connectionsOf(node: string): GraphEdge[] | null {
+    const build = this.latest;
+    if (!build?.nodes.some((candidate) => candidate.id === node)) return null;
+    return build.edges.filter((edge) => edge.source === node || edge.target === node);
   }
 
   /** Resolves once every build asked for so far has finished, failed or stopped. */
@@ -151,6 +165,7 @@ export class GraphRunner {
     const run = startLayout(build, clustering.clusters, cached ? savedPositions(cached) : undefined);
 
     const packed = packGraph(build, clustering);
+    this.latest = build;
     this.post({ type: 'graph', id, graph: packed.view, cached: false }, packed.transfer);
     const report = (final: boolean): void => {
       const xy = run.positions();
@@ -181,6 +196,7 @@ export class GraphRunner {
 
   private sendCached(id: number, cached: CachedGraph): void {
     const packed = packGraph(cached.build, cached.clustering);
+    this.latest = cached.build;
     this.post({ type: 'graph', id, graph: packed.view, cached: true }, packed.transfer);
     const xy = cached.positions.slice();
     this.post({ type: 'positions', id, xy, completed: 0, total: 0, final: true }, [xy.buffer]);

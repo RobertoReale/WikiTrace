@@ -409,6 +409,20 @@ and the zoom is shown between them. A lost WebGL context is restored with its pi
 meanwhile the view says so. Without WebGL the view says so and offers the Library. Leaving the
 tab terminates the worker and frees the renderer and its WebGL context.
 
+Every line on the graph can say why it is there. Hovering a subject fades everything outside its
+neighbourhood. Clicking it opens its panel (`src/ui/graph/panel.tsx`): its pages with links that
+open them, its visits with dates, its topic, and its connections, grouped by type and sorted by
+weight. Each connection has its reason in a sentence, such as "You opened it from *Entropia*
+twice", "*Dante Alighieri* links to it" or "Shares the tag *ucraina* with *Il grano*". The
+sentences come from `src/core/reasons.ts`, which is pure; inferred trails say "probably". The
+reasons stay in the worker, and the panel asks for those of its subject with a `connections`
+message. A connection moves to the subject at its other end. The chosen subject is in the address
+(`#/explore?subject=Q11`). Escape closes the panel. Choosing a topic for the subject writes it
+as an override on each of its pages, colours the subject at once and rebuilds the graph without
+moving the camera. Dragging a subject pins it where it is dropped. Pins are kept in `meta` as
+`graphPins`, outside the derived cache, and the worker's positions no longer move a pinned
+subject. Unpin in its panel lets it go.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

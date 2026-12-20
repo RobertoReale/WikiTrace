@@ -19,6 +19,12 @@ export interface GraphPalette {
   label: string;
   topics: Readonly<Record<PageTopic, string>>;
   edges: Readonly<Record<EdgeType, string>>;
+  /**
+   * Subjects and edges set back while one subject is hovered or chosen (PLAN.md task 5.2): close
+   * to the background, so its neighbourhood stands out, yet still there, so the map keeps its shape.
+   */
+  fadedNode: string;
+  fadedEdge: string;
 }
 
 export const PALETTES: Readonly<Record<Theme, GraphPalette>> = {
@@ -45,6 +51,8 @@ export const PALETTES: Readonly<Record<Theme, GraphPalette>> = {
       about: 'rgba(180, 83, 9, 0.45)',
       shared: 'rgba(15, 118, 110, 0.4)',
     },
+    fadedNode: '#e2e8f0',
+    fadedEdge: 'rgba(148, 163, 184, 0.08)',
   },
   dark: {
     background: '#0f172a',
@@ -69,5 +77,7 @@ export const PALETTES: Readonly<Record<Theme, GraphPalette>> = {
       about: 'rgba(251, 191, 36, 0.4)',
       shared: 'rgba(45, 212, 191, 0.35)',
     },
+    fadedNode: '#1e293b',
+    fadedEdge: 'rgba(148, 163, 184, 0.06)',
   },
 };

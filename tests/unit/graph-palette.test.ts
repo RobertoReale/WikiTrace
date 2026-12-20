@@ -58,6 +58,13 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
     expect(palette.label).toBe(token(theme, '--text'));
   });
 
+  it('sets faded subjects back: nearer the background than any topic, and unlike every one', () => {
+    const faded = contrast(palette.fadedNode, palette.background);
+    expect(faded).toBeLessThan(1.5);
+    for (const id of TOPIC_IDS) expect(contrast(palette.topics[id], palette.background)).toBeGreaterThan(faded * 2);
+    expect(palette.fadedEdge).toMatch(/^rgba\(\d+, \d+, \d+, 0?\.\d+\)$/);
+  });
+
   it('has a distinct colour for every edge type, in the rgba() form WebGL parses', () => {
     expect(Object.keys(palette.edges).sort()).toEqual([...EDGE_TYPES].sort());
     for (const type of EDGE_TYPES) expect(palette.edges[type]).toMatch(/^rgba\(\d+, \d+, \d+, 0?\.\d+\)$/);
