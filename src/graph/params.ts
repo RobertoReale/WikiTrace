@@ -1,6 +1,7 @@
 // Every constant of the graph build and its clusters (BRIEF.md section 10), in one object: the
 // build and the clustering take it as an argument, so a test can shrink a cap without building 10,000 subjects, and the cache of a
-// build can be keyed on it.
+// build can be keyed on it. The layout's constants (BRIEF.md section 12) are a second object, at
+// the end, for the same reasons.
 
 export interface GraphParams {
   /** How far back an inferred trail looks for a page that links to the one visited, in ms. */
@@ -53,4 +54,47 @@ export const GRAPH_PARAMS: Readonly<GraphParams> = Object.freeze({
   minClusterSize: 5,
   nameSubjects: 3,
   keepJaccard: 0.3,
+});
+
+/** The layout's constants (`src/graph/layout.ts`). Distances are in the layout's own units. */
+export interface LayoutParams {
+  /** The room one subject takes in its cluster's disc at the first placement: a square of this side. */
+  nodeSpacing: number;
+  /** The least space between two cluster discs at the first placement. */
+  clusterGap: number;
+  /** ForceAtlas2 iterations of the small layout that places the clusters. */
+  clusterIterations: number;
+  /** Above this many clusters, their layout uses Barnes-Hut too; below, it compares every pair. */
+  clusterBarnesHutAbove: number;
+  /** ForceAtlas2 iterations of a layout with no saved positions. */
+  iterations: number;
+  /** ForceAtlas2 iterations of a layout from saved positions, when no subject is new. */
+  refineIterations: number;
+  /** ForceAtlas2 iterations of one step: the most work done between two chances to stop or report. */
+  stepIterations: number;
+  /** ForceAtlas2's repulsion: the larger, the more spread out. */
+  scalingRatio: number;
+  /** ForceAtlas2's pull towards the centre, in its strong mode, which keeps loose components near. */
+  gravity: number;
+  /** Barnes-Hut's accuracy: a region further than its size divided by this counts as one body. */
+  barnesHutTheta: number;
+  /** The share of its way back a subject with a saved position goes after each step of a refinement. */
+  hold: number;
+  /** How far from their neighbours' average new subjects start, in nodeSpacing units, so that two never coincide. */
+  jitter: number;
+}
+
+export const LAYOUT_PARAMS: Readonly<LayoutParams> = Object.freeze({
+  nodeSpacing: 10,
+  clusterGap: 20,
+  clusterIterations: 200,
+  clusterBarnesHutAbove: 500,
+  iterations: 200,
+  refineIterations: 30,
+  stepIterations: 4,
+  scalingRatio: 1,
+  gravity: 0.05,
+  barnesHutTheta: 0.5,
+  hold: 0.5,
+  jitter: 0.5,
 });

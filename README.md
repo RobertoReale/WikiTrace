@@ -369,6 +369,17 @@ that id, and a cluster with no last build to match still finds it through that s
 same function finishes the topic choice: a page with no topic of its own takes the one more than
 half of at least three neighbours have.
 
+Positions come from `startLayout` in `src/graph/layout.ts`, pure and deterministic like the rest.
+The first placement already shows the map. Clusters are laid out as a small graph of discs, each
+sized by its members and scaled so that none overlaps, and each cluster's subjects fill its disc,
+the most connected at the centre. ForceAtlas2 (`graphology-layout-forceatlas2`, LinLog,
+Barnes-Hut) then refines it in steps of four iterations, and the caller can stop or report between
+any two. Given positions saved from an earlier layout, the map does not reshuffle. Old subjects
+start where they were and new ones at the average of their neighbours. A short refinement follows,
+after each step of which every old subject is pulled halfway back to its place. No position is
+ever NaN: points that coincide are moved apart, and a saved position that is not finite counts as
+none. The layout's constants are `LAYOUT_PARAMS` in `src/graph/params.ts`.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---
