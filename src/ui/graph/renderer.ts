@@ -24,6 +24,9 @@
 // read, so no style becomes a function. Clicking a subject tells the view, which opens its panel.
 // Dragging a subject pins it where it is dropped: the view saves the pin, and the worker's
 // positions no longer move it.
+//
+// Filters (PLAN.md task 5.3): the view says which subjects and edges to show, and the renderer
+// hides the rest through sigma's `isHidden` state, without rebuilding the graph.
 
 import Graph from 'graphology';
 import Sigma, { DEFAULT_STYLES } from 'sigma';
@@ -131,6 +134,11 @@ const SETTINGS = {
   enableNodeDrag: true,
 } as const;
 
+/** Each edge's key in the graph: its index in the view. */
+function edgeKeysOf(view: GraphView): string[] {
+  return Array.from({ length: view.edges.source.length }, (_, e) => String(e));
+}
+
 function graphOf(view: GraphView, xy: Float32Array, pins: Pins): SubjectGraph {
   const graph: SubjectGraph = new Graph({ type: 'mixed', multi: true, allowSelfLoops: true });
   view.nodes.forEach((node, index) => {
@@ -174,6 +182,11 @@ export class GraphRenderer {
   private selected: string | undefined;
   /** The subject whose neighbourhood is shown, if any: the hovered one, else the chosen one. */
   private focused: string | undefined;
+  /** Which subjects and edges the filters show, by index in the view (1 shown); undefined: all of them. */
+  private shownNodes: Uint8Array | undefined;
+  private shownEdges: Uint8Array | undefined;
+  /** Each edge's key, its index (graphOf), made with each graph rather than at every click of a filter. */
+  private edgeKeys: string[];
   /** A drag just ended: the click that the browser sends with its mouse-up is no click on the subject. */
   private dropped = false;
   private lost = false;
@@ -198,6 +211,7 @@ export class GraphRenderer {
   ) {
     this.view = view;
     this.xy = xy;
+    this.edgeKeys = edgeKeysOf(view);
     this.pins = new Map(pins);
     this.clusterOf = Uint32Array.from(view.nodes, (node) => node.cluster);
     this.centres = clusterCentres(xy, this.clusterOf, view.clusters.length);
@@ -283,7 +297,15 @@ export class GraphRenderer {
       },
       { attributes: ['x', 'y'] },
     );
-    this.centres = clusterCentres(xy, this.clusterOf, this.view.clusters.length);
+    this.updateCentres();
+  }
+
+  /** Each cluster's centre among its subjects shown: a cluster the filters hide whole has none, and no name. */
+  private updateCentres(): void {
+    const shown = this.shownNodes;
+    // An index past the last cluster counts for none.
+    const clusterOf = shown ? this.clusterOf.map((c, i) => (shown[i] === 1 ? c : this.view.clusters.length)) : this.clusterOf;
+    this.centres = clusterCentres(this.xy, clusterOf, this.view.clusters.length);
   }
 
   /**
@@ -306,8 +328,51 @@ export class GraphRenderer {
     this.sigma.getCamera().setState(keepCamera ? camera : { x: 0.5, y: 0.5, ratio: 1, angle: 0 });
     if (this.hovered !== undefined && !graph.hasNode(this.hovered)) this.hovered = undefined;
     if (this.selected !== undefined && !graph.hasNode(this.selected)) this.selected = undefined;
+    // A new graph starts with everything shown; the view filters it again.
+    this.shownNodes = undefined;
+    this.shownEdges = undefined;
+    this.edgeKeys = edgeKeysOf(view);
     this.focused = undefined;
     this.showNeighbourhood(true);
+  }
+
+  /**
+   * Shows only the subjects and edges whose index holds 1 in `nodes` and `edges` (PLAN.md task
+   * 5.3), through sigma's own `isHidden` state. Only those whose visibility changes are touched,
+   * so that a click in the legend on `large` is drawn in the next frame.
+   */
+  setVisibility(nodes: Uint8Array, edges: Uint8Array): void {
+    if (this.killed || nodes.length !== this.view.nodes.length || edges.length !== this.view.edges.source.length) return;
+    const show: string[] = [];
+    const hide: string[] = [];
+    this.view.nodes.forEach((node, i) => {
+      const now = nodes[i] ?? 0;
+      if ((this.shownNodes?.[i] ?? 1) !== now) (now === 1 ? show : hide).push(node.id);
+    });
+    const showEdges: string[] = [];
+    const hideEdges: string[] = [];
+    for (let e = 0; e < edges.length; e++) {
+      const now = edges[e] ?? 0;
+      if ((this.shownEdges?.[e] ?? 1) !== now) (now === 1 ? showEdges : hideEdges).push(this.edgeKeys[e] ?? String(e));
+    }
+    this.shownNodes = nodes.slice();
+    this.shownEdges = edges.slice();
+    this.updateCentres();
+    if (show.length > 0) this.sigma.setNodesState(show, { isHidden: false });
+    if (hide.length > 0) this.sigma.setNodesState(hide, { isHidden: true });
+    if (showEdges.length > 0) this.sigma.setEdgesState(showEdges, { isHidden: false });
+    if (hideEdges.length > 0) this.sigma.setEdgesState(hideEdges, { isHidden: true });
+    if (this.hovered !== undefined && hide.includes(this.hovered)) {
+      this.hovered = undefined;
+      this.showNeighbourhood();
+    }
+  }
+
+  /** Whether the subject `id` is drawn: in the graph and not hidden by the filters. */
+  isShown(id: string): boolean {
+    const graph = this.sigma.getGraph();
+    if (this.killed || !graph.hasNode(id)) return false;
+    return (this.shownNodes?.[graph.getNodeAttribute(id, 'index')] ?? 1) === 1;
   }
 
   /** Chooses the subject `id`, whose neighbourhood stays shown while nothing is hovered; undefined chooses none. */

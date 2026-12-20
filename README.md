@@ -423,6 +423,19 @@ moving the camera. Dragging a subject pins it where it is dropped. Pins are kept
 `graphPins`, outside the derived cache, and the worker's positions no longer move a pinned
 subject. Unpin in its panel lets it go.
 
+Above the graph, filters narrow it (`src/ui/graph/filters.ts`, `src/ui/graph/filter-bar.tsx`):
+sites, edge types, a period, and the legend of the topics, which is the topic filter. Each choice
+shows how many subjects or connections it holds. Site, topic and edge type hide subjects and
+edges of the graph already drawn, in the next frame, through sigma's `isHidden` state; a subject
+shows when one of its sites and its topic are let in, an edge when both its subjects show and its
+type is let in. The period asks the worker for another graph, with the visits of those days
+only. The status says how much is shown ("Showing 120 of 2,000 subjects · 300 of 8,123
+connections"), and a line below it says in words when a cap of the build applies. The filters are
+in the address with the subject (`#/explore?site=wikipedia&topic=science,history&edge=trail,link&from=2026-01-01&to=2026-03-31`),
+so a reload or a link keeps them. A search box finds subjects by name and by their Wikipedia
+pages' titles, whatever the accents and capitals (`src/ui/graph/search.ts`), and flies to the one
+chosen.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

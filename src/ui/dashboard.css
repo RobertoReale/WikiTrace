@@ -510,6 +510,169 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
+.graph-caps {
+  color: var(--text2);
+  font-size: 12px;
+}
+
+/* Filters and search (PLAN.md task 5.3): above the graph, never over it. */
+.graph-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.filter-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.graph-legend {
+  gap: 4px;
+}
+
+.filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg1);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.filter-toggle:hover {
+  border-color: var(--text2);
+}
+
+/* Let out: still there to click back, but set back like the subjects it hides. */
+.filter-toggle[aria-pressed='false'] {
+  background: transparent;
+  color: var(--text3);
+  text-decoration: line-through;
+}
+
+.filter-toggle[aria-pressed='false'] .filter-swatch {
+  opacity: 0.35;
+}
+
+.filter-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+}
+
+.filter-swatch.line {
+  width: 14px;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.filter-count {
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+
+.filter-period label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text2);
+}
+
+.filter-period input {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 2px 6px;
+}
+
+.graph-search {
+  position: relative;
+}
+
+.graph-search input {
+  width: 16em;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 4px 8px;
+}
+
+.search-results {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 100%;
+  max-width: 28em;
+  padding: 4px;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.search-results ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.search-results button {
+  display: block;
+  width: 100%;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.search-results button:hover,
+.search-results button:focus-visible {
+  background: var(--bg2);
+}
+
+.search-none,
+.search-hidden {
+  padding: 4px 8px;
+  color: var(--text2);
+}
+
+.graph-none {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--text2);
+}
+
 .graph-notice {
   display: flex;
   align-items: center;

@@ -20,8 +20,13 @@
 //
 // The renderer, with sigma, is loaded by `import()` as the tab opens, while the worker builds:
 // about 900 KB of code that no other view needs (decision 5.1).
+//
+// Filters and search (task 5.3, filters.ts, filter-bar.tsx): site, topic and edge type hide
+// subjects and edges of the graph drawn, in the same frame; the period asks the worker for
+// another graph, drawn in place of this one. The filters are in the address with the subject.
+// The status says how much is shown, and says so in words when a cap of the build applies.
 
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TopicId } from '../../core/types';
 import type { GraphCounts } from '../../graph/build';
 import type { GraphStage, GraphView, GraphViewNode } from '../../worker/protocol';
@@ -29,9 +34,12 @@ import { archive } from '../archive';
 import { EmptyState } from '../empty';
 import { hrefOf } from '../router';
 import { theme } from '../theme';
-import { exploreHash, subjectOfHash } from './address';
+import { exploreHash, stateOfHash } from './address';
+import type { GraphHandlers } from './client';
 import { GraphClient } from './client';
 import { groupConnections } from './connections';
+import { FilterBar } from './filter-bar';
+import { buildFiltersOf, capsNote, filterCounts, hasPeriod, hidesAny, normalFilters, summary, visibilityOf, type ExploreFilters, type FilterCounts, type FiltersInput, type Visibility } from './filters';
 import { SubjectPanel, type ConnectionsState } from './panel';
 import { loadPins, savePin, type Pin } from './pins';
 import type * as Renderer from './renderer';
@@ -79,21 +87,17 @@ const STAGES: Readonly<Record<GraphStage, string>> = {
   placing: 'Placing the subjects…',
 };
 
-function plural(n: number, one: string, many: string): string {
-  return `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
+/** Whether two sets of filters are the same, as their addresses are. */
+function sameFilters(a: ExploreFilters, b: ExploreFilters): boolean {
+  return exploreHash({ filters: a }) === exploreHash({ filters: b });
 }
 
-/** "2,000 subjects · 8,123 connections", or "Showing 10,000 of 14,200 subjects · …" when the cap applies. */
-function summary(counts: GraphCounts): string {
-  const edges = Object.values(counts.edgesShown).reduce((sum, n) => sum + n, 0);
-  const subjects =
-    counts.shownSubjects < counts.subjects
-      ? `Showing ${counts.shownSubjects.toLocaleString('en')} of ${plural(counts.subjects, 'subject', 'subjects')}`
-      : plural(counts.shownSubjects, 'subject', 'subjects');
-  return `${subjects} · ${plural(edges, 'connection', 'connections')}`;
+function samePeriod(a: ExploreFilters, b: ExploreFilters): boolean {
+  return a.from === b.from && a.to === b.to;
 }
 
 export function ExploreView() {
+  const initial = useMemo(() => stateOfHash(location.hash), []);
   const canvas = useRef<HTMLDivElement>(null);
   const renderer = useRef<Renderer.GraphRenderer | undefined>(undefined);
   const client = useRef<GraphClient | undefined>(undefined);
@@ -104,11 +108,19 @@ export function ExploreView() {
   /** The saved pins, read once as the tab opens. */
   const pins = useRef<Promise<Map<string, Pin>> | undefined>(undefined);
   /** The chosen subject, for the renderer's callbacks, which outlive a render. */
-  const chosen = useRef<string | undefined>(subjectOfHash(location.hash));
+  const chosen = useRef<string | undefined>(initial.subject);
+  /** The filters, for the same callbacks. */
+  const filtering = useRef<ExploreFilters>(initial.filters);
   /** A subject named by the address, to move the camera to once the graph has its final places. */
   const flyTo = useRef<string | undefined>(chosen.current);
   /** Whether the positions drawn are the layout's last. */
   const layoutFinal = useRef(false);
+  /** Whether the next graph keeps the camera where it is: yes after a change of topic, no after a change of period. */
+  const keepCamera = useRef(true);
+  /** What the build's answers go to, kept for the builds a change of period asks for. */
+  const handlers = useRef<GraphHandlers>({});
+  /** What the filters show of the graph drawn, for a renderer made after it was worked out. */
+  const visible = useRef<{ view: GraphView; visibility: Visibility } | undefined>(undefined);
   const [status, setStatus] = useState<Status>(() => (canDraw() ? { kind: 'building', stage: 'reading' } : { kind: 'no-webgl', reason: 'This browser has WebGL turned off.' }));
   const [layout, setLayout] = useState<Layout | undefined>(undefined);
   const [counts, setCounts] = useState<GraphCounts | undefined>(undefined);
@@ -122,19 +134,68 @@ export function ExploreView() {
   const [updating, setUpdating] = useState(false);
   /** Raised when a pin is made or undone, so that the panel says so. */
   const [, setPinned] = useState(0);
+  const [filters, setFilters] = useState<ExploreFilters>(initial.filters);
   const currentTheme = theme.value;
 
   const nodes = useMemo(() => new Map((view?.nodes ?? []).map((node) => [node.id, node])), [view]);
   const node: GraphViewNode | undefined = selected === undefined ? undefined : nodes.get(selected);
+  const hiding = hidesAny(filters);
+  // Worked out again only when the graph or what the renderer hides changes, not the period.
+  const visibility = useMemo(() => (view ? visibilityOf(view, filters) : undefined), [view, filters.sites, filters.topics, filters.edges]);
+  const [choiceCounts, setChoiceCounts] = useState<FilterCounts | undefined>(undefined);
+  // Counted after the frame that shows a click (effects run once the page is painted): what each
+  // choice holds can wait for the next frame, the graph cannot.
+  useEffect(() => {
+    setChoiceCounts(view && visibility ? filterCounts(view, filters, visibility) : undefined);
+  }, [visibility]);
+
+  // Hidden in the frame the click asked for: layout effects run before the browser paints.
+  useLayoutEffect(() => {
+    if (!view || !visibility) return;
+    visible.current = { view, visibility };
+    if (drawn.current?.view === view) renderer.current?.setVisibility(visibility.nodes, visibility.edges);
+  }, [visibility]);
+
+  /** Writes the chosen subject and the filters in the address, without a new entry in the history. */
+  const writeAddress = (): void => {
+    const hash = exploreHash({ subject: chosen.current, filters: filtering.current });
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
+  };
 
   /** Chooses `id` (or none), says so in the address, and moves the camera to it when `move`. */
   const choose = (id: string | undefined, move = false): void => {
     chosen.current = id;
     setSelected(id);
-    const hash = exploreHash(id);
-    if (location.hash !== hash) history.replaceState(history.state, '', hash);
+    writeAddress();
     renderer.current?.setSelected(id);
     if (id !== undefined && move) renderer.current?.focusNode(id);
+  };
+
+  /** Applies `next`: site, topic and edge type at once on the graph drawn, a new period by a new build. */
+  const applyFilters = (next: FiltersInput, fromAddress = false): void => {
+    const normal = normalFilters(next);
+    const previous = filtering.current;
+    if (sameFilters(previous, normal)) return;
+    filtering.current = normal;
+    setFilters(normal);
+    // Read from the address, which already says so, and may name a subject not chosen yet.
+    // Otherwise written once the page is idle: writing it took some 40 ms at the first click on
+    // `large`, which the frame that shows the change does not need. Only if the owner is still in Explore.
+    if (!fromAddress) {
+      requestIdleCallback(
+        () => {
+          if (alive.current && location.hash.startsWith(hrefOf('explore'))) writeAddress();
+        },
+        { timeout: 1000 },
+      );
+    }
+    if (!samePeriod(previous, normal) && client.current) {
+      // Another period is another graph: the camera shows all of it.
+      keepCamera.current = false;
+      if (drawn.current) setUpdating(true);
+      else setStatus({ kind: 'building', stage: 'reading' });
+      client.current.build(buildFiltersOf(normal), handlers.current);
+    }
   };
 
   /** Moves to the subject the address names, once the graph has its final places. */
@@ -176,6 +237,7 @@ export function ExploreView() {
           saved,
         );
         renderer.current.setSelected(chosen.current);
+        if (visible.current?.view === last.view) renderer.current.setVisibility(visible.current.visibility.nodes, visible.current.visibility.edges);
         setZoom(1);
         setLost(false);
         setStatus({ kind: 'drawn' });
@@ -210,63 +272,63 @@ export function ExploreView() {
     client.current = graphs;
     /** A graph received whose first positions have not arrived yet. */
     let pending: GraphView | undefined;
-    graphs.build(
-      {},
-      {
-        onProgress: (stage) => {
-          // A rebuild leaves the last graph drawn until the new one comes.
-          if (drawn.current) setUpdating(true);
-          else setStatus({ kind: 'building', stage });
-        },
-        onGraph: (graph) => {
-          setCounts(graph.counts);
-          if (graph.nodes.length === 0) {
-            renderer.current?.kill();
-            renderer.current = undefined;
-            drawn.current = undefined;
-            setView(undefined);
-            setStatus({ kind: 'empty' });
-            return;
-          }
-          pending = graph;
-        },
-        onPositions: ({ xy, completed, total, final }) => {
-          setLayout({ completed, total, final });
-          layoutFinal.current = final;
-          if (pending) {
-            const graph = pending;
-            pending = undefined;
-            drawn.current = { view: graph, xy };
-            setView(graph);
-            if (renderer.current) {
-              // A rebuild: the owner stays where they were looking.
-              renderer.current.setGraph(graph, xy, true);
-              renderer.current.setSelected(chosen.current);
-              setStatus({ kind: 'drawn' });
-            } else {
-              draw();
-            }
-          } else if (drawn.current) {
-            drawn.current.xy = xy;
-            renderer.current?.setPositions(xy);
-          }
-          if (final) flyIfAsked();
-        },
-        onDone: () => {
-          setUpdating(false);
-        },
-        onFailed: (message) => {
-          // Retry draws the graph anew.
+    handlers.current = {
+      onProgress: (stage) => {
+        // A rebuild leaves the last graph drawn until the new one comes.
+        if (drawn.current) setUpdating(true);
+        else setStatus({ kind: 'building', stage });
+      },
+      onGraph: (graph) => {
+        setCounts(graph.counts);
+        if (graph.nodes.length === 0) {
           renderer.current?.kill();
           renderer.current = undefined;
           drawn.current = undefined;
-          pending = undefined;
           setView(undefined);
-          setUpdating(false);
-          setStatus({ kind: 'failed', message });
-        },
+          setStatus({ kind: 'empty' });
+          return;
+        }
+        pending = graph;
       },
-    );
+      onPositions: ({ xy, completed, total, final }) => {
+        setLayout({ completed, total, final });
+        layoutFinal.current = final;
+        if (pending) {
+          const graph = pending;
+          pending = undefined;
+          drawn.current = { view: graph, xy };
+          setView(graph);
+          if (renderer.current) {
+            // A rebuild: the owner stays where they were looking, unless the period changed.
+            renderer.current.setGraph(graph, xy, keepCamera.current);
+            keepCamera.current = true;
+            renderer.current.setSelected(chosen.current);
+            setStatus({ kind: 'drawn' });
+          } else {
+            keepCamera.current = true;
+            draw();
+          }
+        } else if (drawn.current) {
+          drawn.current.xy = xy;
+          renderer.current?.setPositions(xy);
+        }
+        if (final) flyIfAsked();
+      },
+      onDone: () => {
+        setUpdating(false);
+      },
+      onFailed: (message) => {
+        // Retry draws the graph anew.
+        renderer.current?.kill();
+        renderer.current = undefined;
+        drawn.current = undefined;
+        pending = undefined;
+        setView(undefined);
+        setUpdating(false);
+        setStatus({ kind: 'failed', message });
+      },
+    };
+    graphs.build(buildFiltersOf(filtering.current), handlers.current);
     return () => {
       alive.current = false;
       graphs.dispose();
@@ -274,17 +336,19 @@ export function ExploreView() {
       renderer.current?.kill();
       renderer.current = undefined;
     };
-    // Built once per visit to the tab, and again after a change of topic; the period and the filters arrive with task 5.3.
+    // Built once per visit to the tab, and again after a change of topic or of period.
   }, []);
 
   useEffect(() => {
     renderer.current?.setTheme(currentTheme);
   }, [currentTheme]);
 
-  // The address can name another subject: Back, Forward, or a link.
+  // The address can name other filters or another subject: Back, Forward, or a link.
   useEffect(() => {
     const follow = (): void => {
-      const id = subjectOfHash(location.hash);
+      const state = stateOfHash(location.hash);
+      if (!sameFilters(state.filters, filtering.current)) applyFilters(state.filters, true);
+      const id = state.subject;
       if (id === chosen.current) return;
       if (id === undefined) choose(undefined);
       else if (layoutFinal.current && renderer.current) choose(id, true);
@@ -359,13 +423,16 @@ export function ExploreView() {
 
   const refining = status.kind === 'drawn' && layout !== undefined && !layout.final && layout.total > 0;
   const panelOpen = status.kind === 'drawn' && node !== undefined;
+  /** An empty graph because of the period, not of the archive. */
+  const emptyPeriod = status.kind === 'empty' && hasPeriod(filters);
+  const caps = status.kind === 'drawn' && counts !== undefined ? capsNote(counts) : '';
 
   return (
     <section class="explore" aria-label="Subject graph">
       <div class="graph-bar">
         <p class="graph-status" role="status">
           {status.kind === 'building' && STAGES[status.stage]}
-          {status.kind === 'drawn' && counts !== undefined && summary(counts)}
+          {status.kind === 'drawn' && counts !== undefined && summary(counts, hiding ? visibility : undefined)}
           {refining && (
             <span class="graph-progress">
               {' '}
@@ -391,6 +458,17 @@ export function ExploreView() {
           </div>
         )}
       </div>
+      {caps !== '' && <p class="graph-caps">{caps}</p>}
+      {(status.kind === 'drawn' || emptyPeriod) && (
+        <FilterBar
+          view={view}
+          filters={filters}
+          counts={choiceCounts}
+          shown={hiding ? visibility?.nodes : undefined}
+          onFilters={applyFilters}
+          onFind={(id) => { choose(id, true); }}
+        />
+      )}
       {lost && status.kind === 'drawn' && (
         <div class="graph-notice" role="alert">
           <span>The browser took the graphics away from the graph; it is being drawn again.</span>
@@ -413,7 +491,20 @@ export function ExploreView() {
             onUnpin={() => { unpin(node.id); }}
           />
         )}
-        {status.kind === 'empty' && (
+        {status.kind === 'drawn' && visibility?.shownNodes === 0 && (
+          <div class="graph-none" role="note">
+            <p>No subject passes these filters.</p>
+            <button type="button" class="btn-secondary" onClick={() => { applyFilters({ from: filters.from, to: filters.to }); }}>
+              Show every subject
+            </button>
+          </div>
+        )}
+        {emptyPeriod && (
+          <EmptyState title="Nothing was read in this period" action={<button type="button" class="btn-primary" onClick={() => { applyFilters({ ...filters, from: undefined, to: undefined }); }}>Any time</button>}>
+            <p>No visit to an article falls between these days. Choose other days, or show the whole archive.</p>
+          </EmptyState>
+        )}
+        {status.kind === 'empty' && !emptyPeriod && (
           <EmptyState title="Nothing to draw yet" action={<a class="btn-primary" href={hrefOf('import')}>Import your history</a>}>
             <p>Subjects appear here once you have read articles on Wikipedia, Treccani or Il Post.</p>
           </EmptyState>

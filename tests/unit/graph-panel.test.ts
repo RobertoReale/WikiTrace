@@ -134,10 +134,10 @@ describe('the subject in the archive', () => {
 
 describe('the chosen subject in the address', () => {
   it('reads and writes it in Explore\'s query, whatever characters its id holds', () => {
-    expect(exploreHash(undefined)).toBe('#/explore');
-    expect(exploreHash('Q11')).toBe('#/explore?subject=Q11');
-    const key = 'ilpost:2026/03/01/caffè & tè?';
-    expect(subjectOfHash(exploreHash(key))).toBe(key);
+    expect(exploreHash({ filters: {} })).toBe('#/explore');
+    expect(exploreHash({ subject: 'Q11', filters: {} })).toBe('#/explore?subject=Q11');
+    const key = 'ilpost:2026/03/01/caffè, & tè?';
+    expect(subjectOfHash(exploreHash({ subject: key, filters: {} }))).toBe(key);
     expect(subjectOfHash('#/explore?subject=Q11')).toBe('Q11');
     expect(subjectOfHash('#/explore')).toBeUndefined();
     expect(subjectOfHash('#/explore?subject=')).toBeUndefined();
