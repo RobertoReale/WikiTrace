@@ -804,7 +804,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 4.4 The graph worker
 - [x] 5.1 Explore: drawing
 - [x] 5.2 Explore: asking why
-- [ ] 5.3 Explore: filters and search
+- [x] 5.3 Explore: filters and search
 - [ ] 5.4 Map
 - [ ] 5.5 Focus
 - [ ] 5.6 Speed and endurance
