@@ -1,11 +1,11 @@
-// Bundled by graph-worker.spec.ts and run in an extension page: stores the `large` synthetic
-// archive, the one of BRIEF.md section 12's budgets, with its facts and overrides, as the
-// extension keeps it. Online lookups are turned off first, so the queue does not try to look up
-// ten thousand pages on the bench. Not part of the extension's build.
+// Bundled by graph-worker.spec.ts and explore.spec.ts and run in an extension page: stores a
+// synthetic archive, by default `large`, the one of BRIEF.md section 12's budgets, with its facts
+// and overrides, as the extension keeps it. Online lookups are turned off first, so the queue does
+// not try to look up thousands of pages on the bench. Not part of the extension's build.
 
 import { openArchive, write } from '../../src/db/index';
 import { saveSettings } from '../../src/db/settings';
-import { archivePreset } from '../fixtures/archive';
+import { archivePreset, type ArchivePreset } from '../fixtures/archive';
 
 export interface Filled {
   pages: number;
@@ -16,12 +16,12 @@ export interface Filled {
 }
 
 export interface GraphFill {
-  fill(): Promise<Filled>;
+  fill(preset?: ArchivePreset): Promise<Filled>;
 }
 
-async function fill(): Promise<Filled> {
+async function fill(preset: ArchivePreset = 'large'): Promise<Filled> {
   const started = performance.now();
-  const { archive } = archivePreset('large');
+  const { archive } = archivePreset(preset);
   const db = await openArchive();
   await saveSettings(db, { lookups: false });
   // A store at a time: one transaction of everything would hold tens of megabytes at once.

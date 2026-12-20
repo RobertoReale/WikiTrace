@@ -396,6 +396,19 @@ A cancelled build that has not stopped within 250 ms is stopped by terminating t
 a layout step cannot be interrupted. A crash of the worker, or a build that fails, is reported
 with Retry.
 
+The Explore tab (`src/ui/graph/explore.tsx`) draws the graph with sigma 4 and WebGL 2. Only
+`src/ui/graph/renderer.ts` imports sigma. The dashboard is built as an ES module with code
+splitting, and Explore loads the renderer with `import()`, so other views never load sigma's
+900 KB. The renderer takes the worker's graph and then each new set of
+positions, which move the drawn nodes without rebuilding anything, so a first layout is seen
+refining. Subjects are coloured by topic and edges by type (`src/ui/graph/palette.ts`, a palette
+per theme). Subjects are sized by visits, and labelled by importance: the biggest first, more as
+you zoom in. Zoomed out, the biggest clusters' names are written over the graph
+(`src/ui/graph/drawing.ts` places them). The +, − and Fit buttons and the wheel move the camera,
+and the zoom is shown between them. A lost WebGL context is restored with its picture, and
+meanwhile the view says so. Without WebGL the view says so and offers the Library. Leaving the
+tab terminates the worker and frees the renderer and its WebGL context.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

@@ -464,3 +464,98 @@ button {
   font-size: 14px;
   color: var(--text2);
 }
+
+/* ─── Explore ────────────────────────────────────────────────────────────── */
+
+.explore {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.graph-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-height: 32px;
+}
+
+.graph-status {
+  flex: 1;
+  color: var(--text2);
+}
+
+.graph-progress progress {
+  width: 120px;
+  vertical-align: middle;
+}
+
+.graph-camera {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.graph-camera button {
+  min-width: 32px;
+}
+
+.graph-zoom {
+  min-width: 4em;
+  text-align: center;
+  color: var(--text2);
+  font-variant-numeric: tabular-nums;
+}
+
+.graph-notice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* The canvas needs a size of its own: sigma measures it on every frame. */
+.graph-stage {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 420px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg0);
+  overflow: hidden;
+}
+
+.graph-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.graph-stage .empty {
+  position: relative;
+  background: var(--bg0);
+}
+
+a.btn-primary {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.cluster-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text2);
+  text-shadow:
+    0 0 2px var(--bg0),
+    0 0 4px var(--bg0),
+    0 0 8px var(--bg0);
+}
