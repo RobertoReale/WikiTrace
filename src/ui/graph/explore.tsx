@@ -1,7 +1,13 @@
-// The Explore tab (BRIEF.md section 11, PLAN.md task 5.1): the subject graph, drawn by the
-// renderer from what the graph worker sends. The view asks the worker for the graph, hands the
+// The Explore tab (BRIEF.md section 11, PLAN.md tasks 5.1 and 5.2): the subject graph, drawn by
+// the renderer from what the graph worker sends. The view asks the worker for the graph, hands the
 // renderer the graph and then each new set of positions, and says meanwhile what is happening:
 // the build's stage, the layout's progress, a lost WebGL context, a failure with Retry.
+//
+// Asking why (task 5.2): hovering a subject shows its neighbourhood; clicking it opens its panel
+// (panel.tsx), whose connections the worker gives with their reasons. A connection moves to the
+// subject at its other end. The chosen subject is in the address (address.ts). Escape closes the
+// panel. Changing a subject's topic colours it at once and rebuilds the graph, keeping the camera
+// where it is. Dragging a subject pins it, and the pin is saved (pins.ts).
 //
 // Without WebGL the graph cannot be drawn, and the view says so and offers the Library, which
 // lists the same subjects (BRIEF.md section 12). The worker is not even started then.
@@ -15,14 +21,21 @@
 // The renderer, with sigma, is loaded by `import()` as the tab opens, while the worker builds:
 // about 900 KB of code that no other view needs (decision 5.1).
 
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import type { TopicId } from '../../core/types';
 import type { GraphCounts } from '../../graph/build';
-import type { GraphStage, GraphView } from '../../worker/protocol';
+import type { GraphStage, GraphView, GraphViewNode } from '../../worker/protocol';
+import { archive } from '../archive';
 import { EmptyState } from '../empty';
 import { hrefOf } from '../router';
 import { theme } from '../theme';
+import { exploreHash, subjectOfHash } from './address';
 import { GraphClient } from './client';
+import { groupConnections } from './connections';
+import { SubjectPanel, type ConnectionsState } from './panel';
+import { loadPins, savePin, type Pin } from './pins';
 import type * as Renderer from './renderer';
+import { setSubjectTopic } from './subject';
 import { canDraw, WebGLUnavailable } from './webgl';
 
 let rendererModule: Promise<typeof Renderer> | undefined;
@@ -34,6 +47,16 @@ function loadRenderer(): Promise<typeof Renderer> {
     throw error;
   });
   return rendererModule;
+}
+
+/** The saved pins; none when they cannot be read, which only costs the owner's arrangement. */
+function readPins(): Promise<Map<string, Pin>> {
+  return archive()
+    .then(loadPins)
+    .catch((error: unknown) => {
+      console.warn('The pins could not be read', error);
+      return new Map<string, Pin>();
+    });
 }
 
 type Status =
@@ -78,29 +101,85 @@ export function ExploreView() {
   const alive = useRef(true);
   /** The graph to draw and its latest positions: what the renderer starts from, and what Redraw draws again. */
   const drawn = useRef<{ view: GraphView; xy: Float32Array } | undefined>(undefined);
+  /** The saved pins, read once as the tab opens. */
+  const pins = useRef<Promise<Map<string, Pin>> | undefined>(undefined);
+  /** The chosen subject, for the renderer's callbacks, which outlive a render. */
+  const chosen = useRef<string | undefined>(subjectOfHash(location.hash));
+  /** A subject named by the address, to move the camera to once the graph has its final places. */
+  const flyTo = useRef<string | undefined>(chosen.current);
+  /** Whether the positions drawn are the layout's last. */
+  const layoutFinal = useRef(false);
   const [status, setStatus] = useState<Status>(() => (canDraw() ? { kind: 'building', stage: 'reading' } : { kind: 'no-webgl', reason: 'This browser has WebGL turned off.' }));
   const [layout, setLayout] = useState<Layout | undefined>(undefined);
   const [counts, setCounts] = useState<GraphCounts | undefined>(undefined);
   const [zoom, setZoom] = useState(1);
   const [lost, setLost] = useState(false);
+  /** The graph drawn, for the panel. */
+  const [view, setView] = useState<GraphView | undefined>(undefined);
+  const [selected, setSelected] = useState<string | undefined>(chosen.current);
+  const [connections, setConnections] = useState<ConnectionsState>({ kind: 'loading' });
+  /** A rebuild under way while the last graph stays drawn, as after a change of topic. */
+  const [updating, setUpdating] = useState(false);
+  /** Raised when a pin is made or undone, so that the panel says so. */
+  const [, setPinned] = useState(0);
   const currentTheme = theme.value;
+
+  const nodes = useMemo(() => new Map((view?.nodes ?? []).map((node) => [node.id, node])), [view]);
+  const node: GraphViewNode | undefined = selected === undefined ? undefined : nodes.get(selected);
+
+  /** Chooses `id` (or none), says so in the address, and moves the camera to it when `move`. */
+  const choose = (id: string | undefined, move = false): void => {
+    chosen.current = id;
+    setSelected(id);
+    const hash = exploreHash(id);
+    if (location.hash !== hash) history.replaceState(history.state, '', hash);
+    renderer.current?.setSelected(id);
+    if (id !== undefined && move) renderer.current?.focusNode(id);
+  };
+
+  /** Moves to the subject the address names, once the graph has its final places. */
+  const flyIfAsked = (): void => {
+    const id = flyTo.current;
+    if (id === undefined || !renderer.current) return;
+    flyTo.current = undefined;
+    if (drawn.current?.view.nodes.some((candidate) => candidate.id === id)) choose(id, true);
+    else choose(undefined);
+  };
 
   /** Draws the graph to draw, at its latest positions, in a new renderer; or says why it cannot. */
   const draw = (): void => {
-    loadRenderer()
-      .then(({ GraphRenderer }) => {
+    Promise.all([loadRenderer(), pins.current ?? readPins()])
+      .then(([{ GraphRenderer }, saved]) => {
         const container = canvas.current;
         const last = drawn.current;
         // Left while the renderer loaded, or drawn meanwhile.
         if (!alive.current || !container || !last || renderer.current) return;
-        renderer.current = GraphRenderer.create(container, last.view, last.xy, theme.peek(), {
-          onZoom: setZoom,
-          onContextLost: () => { setLost(true); },
-          onContextRestored: () => { setLost(false); },
-        });
+        renderer.current = GraphRenderer.create(
+          container,
+          last.view,
+          last.xy,
+          theme.peek(),
+          {
+            onZoom: setZoom,
+            onContextLost: () => { setLost(true); },
+            onContextRestored: () => { setLost(false); },
+            onClickNode: (id) => { choose(id); },
+            onPinned: (id, pin) => {
+              setPinned((n) => n + 1);
+              archive()
+                .then((db) => savePin(db, id, pin))
+                .catch((error: unknown) => {
+                  console.warn('The pin could not be saved', error);
+                });
+            },
+          },
+          saved,
+        );
+        renderer.current.setSelected(chosen.current);
         setZoom(1);
         setLost(false);
         setStatus({ kind: 'drawn' });
+        if (layoutFinal.current) flyIfAsked();
       })
       .catch((error: unknown) => {
         if (!alive.current) return;
@@ -118,6 +197,7 @@ export function ExploreView() {
   useEffect(() => {
     if (status.kind === 'no-webgl') return undefined;
     alive.current = true;
+    pins.current = readPins();
     // Loaded while the worker builds, so that it is there by the first positions.
     loadRenderer().catch(() => {
       // Reported by `draw`, which loads it again.
@@ -133,26 +213,35 @@ export function ExploreView() {
     graphs.build(
       {},
       {
-        onProgress: (stage) => { setStatus({ kind: 'building', stage }); },
-        onGraph: (view) => {
-          setCounts(view.counts);
-          if (view.nodes.length === 0) {
+        onProgress: (stage) => {
+          // A rebuild leaves the last graph drawn until the new one comes.
+          if (drawn.current) setUpdating(true);
+          else setStatus({ kind: 'building', stage });
+        },
+        onGraph: (graph) => {
+          setCounts(graph.counts);
+          if (graph.nodes.length === 0) {
             renderer.current?.kill();
             renderer.current = undefined;
             drawn.current = undefined;
+            setView(undefined);
             setStatus({ kind: 'empty' });
             return;
           }
-          pending = view;
+          pending = graph;
         },
         onPositions: ({ xy, completed, total, final }) => {
           setLayout({ completed, total, final });
+          layoutFinal.current = final;
           if (pending) {
-            const view = pending;
+            const graph = pending;
             pending = undefined;
-            drawn.current = { view, xy };
+            drawn.current = { view: graph, xy };
+            setView(graph);
             if (renderer.current) {
-              renderer.current.setGraph(view, xy);
+              // A rebuild: the owner stays where they were looking.
+              renderer.current.setGraph(graph, xy, true);
+              renderer.current.setSelected(chosen.current);
               setStatus({ kind: 'drawn' });
             } else {
               draw();
@@ -161,6 +250,10 @@ export function ExploreView() {
             drawn.current.xy = xy;
             renderer.current?.setPositions(xy);
           }
+          if (final) flyIfAsked();
+        },
+        onDone: () => {
+          setUpdating(false);
         },
         onFailed: (message) => {
           // Retry draws the graph anew.
@@ -168,6 +261,8 @@ export function ExploreView() {
           renderer.current = undefined;
           drawn.current = undefined;
           pending = undefined;
+          setView(undefined);
+          setUpdating(false);
           setStatus({ kind: 'failed', message });
         },
       },
@@ -179,12 +274,59 @@ export function ExploreView() {
       renderer.current?.kill();
       renderer.current = undefined;
     };
-    // Built once per visit to the tab; the period and the filters arrive with task 5.3.
+    // Built once per visit to the tab, and again after a change of topic; the period and the filters arrive with task 5.3.
   }, []);
 
   useEffect(() => {
     renderer.current?.setTheme(currentTheme);
   }, [currentTheme]);
+
+  // The address can name another subject: Back, Forward, or a link.
+  useEffect(() => {
+    const follow = (): void => {
+      const id = subjectOfHash(location.hash);
+      if (id === chosen.current) return;
+      if (id === undefined) choose(undefined);
+      else if (layoutFinal.current && renderer.current) choose(id, true);
+      else flyTo.current = id;
+    };
+    addEventListener('hashchange', follow);
+    return () => {
+      removeEventListener('hashchange', follow);
+    };
+  }, []);
+
+  // A subject chosen that the graph no longer has, after a rebuild, closes its panel.
+  useEffect(() => {
+    if (view && selected !== undefined && !nodes.has(selected) && flyTo.current === undefined) choose(undefined);
+  }, [view, selected]);
+
+  // The connections of the chosen subject, from the worker, for each graph drawn.
+  useEffect(() => {
+    if (selected === undefined || !view) return undefined;
+    let current = true;
+    setConnections({ kind: 'loading' });
+    const titleOf = (id: string): string => nodes.get(id)?.label ?? id;
+    void (client.current?.connections(selected) ?? Promise.resolve(null)).then((edges) => {
+      if (!current) return;
+      setConnections(edges === null ? { kind: 'unknown' } : { kind: 'known', groups: groupConnections(selected, edges, titleOf) });
+    });
+    return () => {
+      current = false;
+    };
+  }, [selected, view]);
+
+  // Escape closes the panel.
+  useEffect(() => {
+    if (selected === undefined) return undefined;
+    const close = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape' && !event.defaultPrevented) choose(undefined);
+    };
+    addEventListener('keydown', close);
+    return () => {
+      removeEventListener('keydown', close);
+    };
+  }, [selected]);
 
   const retry = (): void => {
     setStatus({ kind: 'building', stage: 'reading' });
@@ -197,7 +339,26 @@ export function ExploreView() {
     if (drawn.current) draw();
   };
 
+  /** Saves the owner's topic for the chosen subject, colours it at once, and rebuilds the graph with it. */
+  const changeTopic = async (subject: GraphViewNode, topic: TopicId | undefined): Promise<void> => {
+    await setSubjectTopic(await archive(), subject.pages, topic);
+    if (topic !== undefined) renderer.current?.setNodeTopic(subject.id, topic);
+    setUpdating(true);
+    client.current?.retry();
+  };
+
+  const unpin = (id: string): void => {
+    renderer.current?.unpin(id);
+    setPinned((n) => n + 1);
+    archive()
+      .then((db) => savePin(db, id, undefined))
+      .catch((error: unknown) => {
+        console.warn('The pin could not be removed', error);
+      });
+  };
+
   const refining = status.kind === 'drawn' && layout !== undefined && !layout.final && layout.total > 0;
+  const panelOpen = status.kind === 'drawn' && node !== undefined;
 
   return (
     <section class="explore" aria-label="Subject graph">
@@ -212,6 +373,7 @@ export function ExploreView() {
               <progress max={layout.total} value={layout.completed} aria-label="Layout" />
             </span>
           )}
+          {status.kind === 'drawn' && updating && <span class="graph-updating"> · Updating the graph…</span>}
         </p>
         {status.kind === 'drawn' && (
           <div class="graph-camera" role="group" aria-label="Camera">
@@ -237,9 +399,20 @@ export function ExploreView() {
           </button>
         </div>
       )}
-      <div class="graph-stage">
+      <div class={panelOpen ? 'graph-stage with-panel' : 'graph-stage'}>
         {/* Always in the page, and always with a size: sigma measures it on every frame. */}
         <div class="graph-canvas" ref={canvas} />
+        {panelOpen && (
+          <SubjectPanel
+            node={node}
+            connections={connections}
+            pinned={renderer.current?.isPinned(node.id) ?? false}
+            onMove={(id) => { choose(id, true); }}
+            onClose={() => { choose(undefined); }}
+            onTopic={(topic) => changeTopic(node, topic)}
+            onUnpin={() => { unpin(node.id); }}
+          />
+        )}
         {status.kind === 'empty' && (
           <EmptyState title="Nothing to draw yet" action={<a class="btn-primary" href={hrefOf('import')}>Import your history</a>}>
             <p>Subjects appear here once you have read articles on Wikipedia, Treccani or Il Post.</p>

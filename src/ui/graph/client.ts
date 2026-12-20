@@ -8,7 +8,7 @@
 // stopped within `stopWithin` is stopped for good by terminating the worker; the next request
 // starts a new one. A crash of the worker, or a build that fails, is reported with Retry.
 
-import type { GraphFilters } from '../../graph/build';
+import type { GraphEdge, GraphFilters } from '../../graph/build';
 import type { FromGraphWorker, GraphStage, GraphView, PositionsMessage, ToGraphWorker } from '../../worker/protocol';
 import { showToast } from '../toasts';
 
@@ -68,6 +68,9 @@ export class GraphClient {
   private last: GraphRequest | undefined;
   /** Abandoned builds the worker has not yet said are stopped, by id. */
   private readonly stopping = new Map<number, Stopping>();
+  private nextQuery = 1;
+  /** `connections` requests not yet answered, by id. */
+  private readonly queries = new Map<number, (edges: GraphEdge[] | null) => void>();
 
   constructor(options: GraphClientOptions = {}) {
     this.createWorker = options.createWorker ?? (() => new Worker(WORKER_URL));
@@ -101,6 +104,22 @@ export class GraphClient {
   /** Asks again for the last graph asked for, in a new worker if the last one stopped working. */
   retry(): void {
     if (this.last) this.build(this.last.filters, this.last.handlers);
+  }
+
+  /**
+   * The edges of the subject `node`, with their reasons, in the graph last received. Null when
+   * the worker has none to give: no worker runs, it stopped before answering, or it holds no
+   * graph with that subject yet (a new worker, before its first graph).
+   */
+  connections(node: string): Promise<GraphEdge[] | null> {
+    const worker = this.worker;
+    if (!worker) return Promise.resolve(null);
+    const id = this.nextQuery++;
+    return new Promise((resolve) => {
+      this.queries.set(id, resolve);
+      const message: ToGraphWorker = { type: 'connections', id, node };
+      worker.postMessage(message);
+    });
   }
 
   /** Stops everything and the worker with it: the page is leaving. */
@@ -152,6 +171,9 @@ export class GraphClient {
     this.worker?.terminate();
     this.worker = undefined;
     for (const [id, stopping] of this.stopping) this.settle(id, stopping, 'terminated');
+    // Nothing will answer them now.
+    for (const resolve of this.queries.values()) resolve(null);
+    this.queries.clear();
   }
 
   private settle(id: number, stopping: Stopping, how: Stopped): void {
@@ -161,6 +183,13 @@ export class GraphClient {
   }
 
   private receive(message: FromGraphWorker): void {
+    if (message.type === 'connections') {
+      // Its own sequence of ids, apart from the builds'.
+      const resolve = this.queries.get(message.id);
+      this.queries.delete(message.id);
+      resolve?.(message.edges);
+      return;
+    }
     const stopping = this.stopping.get(message.id);
     if (stopping && (message.type === 'cancelled' || message.type === 'done' || message.type === 'error')) {
       this.settle(message.id, stopping, 'stopped');

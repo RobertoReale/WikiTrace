@@ -246,6 +246,38 @@ describe('GraphClient', () => {
     expect(graphs.busy).toBe(true);
   });
 
+  it('asks the worker for a subject\'s connections in a sequence of its own, without disturbing the build', async () => {
+    const graphs = client();
+    const { seen, handlers } = recorder();
+    // No worker yet: nothing to ask.
+    await expect(graphs.connections('Q1')).resolves.toBeNull();
+    graphs.build({}, handlers);
+    const worker = workers[0];
+    if (!worker) throw new Error('no worker');
+    const first = graphs.connections('Q1');
+    const second = graphs.connections('Q2');
+    expect(worker.received.slice(1)).toEqual([
+      { type: 'connections', id: 1, node: 'Q1' },
+      { type: 'connections', id: 2, node: 'Q2' },
+    ]);
+    const edge = { type: 'link' as const, source: 'Q1', target: 'Q2', weight: 1, reason: { both: false } };
+    // Answered in any order; an answer with the build's id is not taken for the build's.
+    worker.answer({ type: 'connections', id: 2, node: 'Q2', edges: [edge] });
+    worker.answer({ type: 'connections', id: 1, node: 'Q1', edges: null });
+    await expect(first).resolves.toBeNull();
+    await expect(second).resolves.toEqual([edge]);
+    expect(graphs.busy).toBe(true);
+    expect(seen).toEqual([]);
+  });
+
+  it('gives up waiting for connections when the worker stops', async () => {
+    const graphs = client();
+    graphs.build({});
+    const pending = graphs.connections('Q1');
+    graphs.dispose();
+    await expect(pending).resolves.toBeNull();
+  });
+
   it('terminates the worker when disposed', () => {
     const graphs = client();
     graphs.build({});

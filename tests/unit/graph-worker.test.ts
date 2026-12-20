@@ -281,6 +281,39 @@ describe('the graph worker', () => {
     expect(sent.at(-1)).toEqual({ type: 'done', id: 2, cached: false });
   });
 
+  it('answers a subject\'s connections, with their reasons, from the last graph sent, built or cached', { timeout: SLOW }, async () => {
+    const { archive } = archivePreset('small');
+    const db = await archiveDb(archive);
+    const { runner, sent } = runnerOn(db);
+    const answer = (id: number) => sent.map((item) => item.message).find((message) => message.type === 'connections' && message.id === id);
+
+    // No graph yet: nothing known.
+    runner.receive({ type: 'connections', id: 1, node: 'Q1' });
+    expect(answer(1)).toEqual({ type: 'connections', id: 1, node: 'Q1', edges: null });
+
+    runner.receive({ type: 'build', id: 1, filters: {} });
+    await runner.idle();
+    const build = buildGraph({ ...archive, removed: [], reading: [] });
+    // The subject with the most edges, so that every reason it has is checked.
+    const degree = new Map<string, number>();
+    for (const edge of build.edges) for (const end of [edge.source, edge.target]) degree.set(end, (degree.get(end) ?? 0) + 1);
+    const [node] = [...degree].sort((a, b) => b[1] - a[1])[0] ?? [];
+    if (node === undefined) throw new Error('small has no edges');
+    const expected = build.edges.filter((edge) => edge.source === node || edge.target === node);
+
+    runner.receive({ type: 'connections', id: 2, node });
+    expect(answer(2)).toEqual({ type: 'connections', id: 2, node, edges: expected });
+    runner.receive({ type: 'connections', id: 3, node: 'no such subject' });
+    expect(answer(3)).toMatchObject({ edges: null });
+
+    // From a new worker, once it has opened the graph from the cache.
+    const fresh = runnerOn(db);
+    fresh.runner.receive({ type: 'build', id: 1, filters: {} });
+    await fresh.runner.idle();
+    fresh.runner.receive({ type: 'connections', id: 4, node });
+    expect(fresh.sent.at(-1)?.message).toEqual({ type: 'connections', id: 4, node, edges: expected });
+  });
+
   it('gives an empty archive an empty graph', async () => {
     const db = await archiveDb({ pages: [], visits: [], aliases: [], facts: [], overrides: [], removed: [], reading: [] });
     const { runner, types, graphOf, positionsOf } = runnerOn(db);
