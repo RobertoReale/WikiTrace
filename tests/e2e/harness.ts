@@ -26,9 +26,10 @@ export class Bench {
   /**
    * Starts Chromium on a temporary profile with one unpacked extension loaded, sending every
    * host name to the bench and accepting its certificate. A test that must reopen the same
-   * profile passes a folder of its own, and deletes it.
+   * profile passes a folder of its own, and deletes it. `extraArgs` go to Chromium as well, such
+   * as `--disable-webgl`.
    */
-  async launch(extensionDir: string = built, profileDir = ''): Promise<BrowserContext> {
+  async launch(extensionDir: string = built, profileDir = '', extraArgs: readonly string[] = []): Promise<BrowserContext> {
     if (!existsSync(join(extensionDir, 'manifest.json'))) {
       throw new Error(`${extensionDir} holds no build: run "npm run build" first`);
     }
@@ -42,6 +43,7 @@ export class Bench {
         '--ignore-certificate-errors',
         // Otherwise Chromium on Windows looks for a proxy at http://wpad/wpad.dat.
         '--no-proxy-server',
+        ...extraArgs,
       ],
     });
     this.contexts.add(context);

@@ -20,8 +20,11 @@ const TABS = [
   ['settings', 'Settings'],
 ] as const;
 
-/** The tabs whose view is built; the others show a placeholder. */
-const BUILT = new Set<string>(['import']);
+/** The tabs whose view is built, and what each shows on an empty archive; the others show a placeholder. */
+const BUILT = new Map<string, (page: Page) => Promise<void>>([
+  ['import', (page) => expect(page.locator('main').getByRole('button').first()).toBeVisible()],
+  ['explore', (page) => expect(page.getByRole('heading', { level: 3, name: 'Nothing to draw yet' })).toBeVisible()],
+]);
 
 const ENTROPIA = 'https://it.wikipedia.org/wiki/Entropia';
 const CALORE = 'https://it.wikipedia.org/wiki/Calore';
@@ -68,7 +71,8 @@ test('each tab opens by its address, and a tab not built yet says so', async ({ 
     const page = await openDashboard(context, extensionId, `#/${id}`);
     await expectTab(page, id, label);
     const placeholder = page.getByRole('heading', { level: 3, name: `${label} is not built yet` });
-    if (BUILT.has(id)) await expect(page.locator('main').getByRole('button').first()).toBeVisible();
+    const shown = BUILT.get(id);
+    if (shown) await shown(page);
     else await expect(placeholder).toBeVisible();
     await expect(placeholder).toHaveCount(BUILT.has(id) ? 0 : 1);
     await page.close();

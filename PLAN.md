@@ -802,7 +802,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 4.2 Clusters that keep their names
 - [x] 4.3 Layout
 - [x] 4.4 The graph worker
-- [ ] 5.1 Explore: drawing
+- [x] 5.1 Explore: drawing
 - [ ] 5.2 Explore: asking why
 - [ ] 5.3 Explore: filters and search
 - [ ] 5.4 Map

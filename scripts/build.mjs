@@ -37,7 +37,6 @@ for (const browser of BROWSERS) {
   await build({
     entryPoints: [
       { in: join(src, 'background', 'index.ts'), out: 'background' },
-      { in: join(src, 'ui', 'dashboard.tsx'), out: 'dashboard' },
       // The Takeout reader runs in a worker of the dashboard, from a file of its own.
       { in: join(src, 'import', 'takeout-worker.ts'), out: 'takeout-worker' },
       // The graph worker: building, clustering and layout, never on a page's thread.
@@ -50,6 +49,22 @@ for (const browser of BROWSERS) {
     outdir: dir,
     bundle: true,
     format: 'iife',
+    target: targets[browser],
+    legalComments: 'none',
+    logLevel: 'warning',
+  });
+
+  // The dashboard is a module of its own, split where it imports with `import()`: the graph's
+  // renderer and sigma, about 900 KB, load only when a view draws the graph (decision 5.1). The
+  // service worker, the workers and the content script stay classic scripts.
+  await build({
+    entryPoints: [{ in: join(src, 'ui', 'dashboard.tsx'), out: 'dashboard' }],
+    outdir: dir,
+    bundle: true,
+    format: 'esm',
+    splitting: true,
+    // Chrome refuses an extension with a file whose name starts with "_".
+    chunkNames: 'chunks/[name]-[hash]',
     target: targets[browser],
     legalComments: 'none',
     logLevel: 'warning',

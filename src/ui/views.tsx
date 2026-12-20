@@ -3,13 +3,13 @@
 
 import type { ComponentType } from 'preact';
 import { EmptyState } from './empty';
+import { ExploreView } from './graph/explore';
 import { ImportView } from './import/view';
 import { TABS, type TabId } from './router';
 
 /** What each tab not built yet will do. */
 export const NOT_BUILT: Partial<Record<TabId, string>> = {
   map: 'One bubble per cluster of what you have been reading about, sized by subjects and named.',
-  explore: 'The graph of your subjects, with the reason for every connection.',
   focus: 'One subject and its surroundings, one or two steps away.',
   trails: 'Your reading sessions, each drawn as the tree of what led to what.',
   library: 'Every page in a table you can search, sort and filter.',
@@ -33,7 +33,7 @@ export type Views = Record<TabId, ComponentType>;
 
 export const VIEWS: Views = {
   map: placeholder('map'),
-  explore: placeholder('explore'),
+  explore: ExploreView,
   focus: placeholder('focus'),
   trails: placeholder('trails'),
   library: placeholder('library'),
