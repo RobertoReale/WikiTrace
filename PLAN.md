@@ -800,7 +800,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 3.6 Topics
 - [x] 4.1 Subjects, edges and pruning
 - [x] 4.2 Clusters that keep their names
-- [ ] 4.3 Layout
+- [x] 4.3 Layout
 - [ ] 4.4 The graph worker
 - [ ] 5.1 Explore: drawing
 - [ ] 5.2 Explore: asking why
