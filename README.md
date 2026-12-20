@@ -357,6 +357,18 @@ link hash up in a map of title hashes. `link` and `shared` edges are pruned to t
 of either end; at most 10,000 subjects and 60,000 edges are shown. Every constant is in
 `src/graph/params.ts`, and the same archive in any order gives the same graph.
 
+Clusters come from `clusterGraph` in `src/graph/clusters.ts`, also pure: Louvain
+(`graphology-communities-louvain`) on the pruned graph, with a fixed seed. A cluster of fewer than
+five subjects joins the neighbour cluster it is most connected to; subjects with no edge are
+grouped by topic ("Unconnected · Science & mathematics"). A cluster is named by its three subjects
+with the highest weighted degree inside it and coloured by its members' majority topic. Given the
+last build's clusters, a new one keeps the id and colour of the old one it shares at least 30 % of
+its members with (Jaccard), so places, colours and names do not jump. An id is `cluster:` and the
+subject the cluster was first named after; the owner's name for a cluster is an override under
+that id, and a cluster with no last build to match still finds it through that subject. The
+same function finishes the topic choice: a page with no topic of its own takes the one more than
+half of at least three neighbours have.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---
