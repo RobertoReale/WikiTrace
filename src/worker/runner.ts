@@ -11,6 +11,9 @@
 //
 // A subject's connections (PLAN.md task 5.2) and its surroundings for Focus (task 5.5) are
 // answered at once from the last graph sent, between two checkpoints of a running build.
+//
+// A graph built is sent before its first places are found, so that the page takes it in
+// meanwhile (task 5.6).
 
 import { openArchive, type ArchiveDb } from '../db/index';
 import { buildGraph, type GraphBuild, type GraphEdge } from '../graph/build';
@@ -191,12 +194,13 @@ export class GraphRunner {
     const clustering = clusterGraph(build, archive, cached?.clustering.clusters ?? []);
     await this.checkpoint(job);
     this.progress(job, 'placing');
-    const run = startLayout(build, clustering.clusters, cached ? savedPositions(cached) : undefined);
-
+    // Sent before its first places are found, some 0.4 s on `large`, so that the page takes it in
+    // meanwhile (BRIEF.md section 12's 5 s).
     const packed = this.pack(job.request, build, clustering);
     this.latest = build;
     this.latestClustering = clustering;
     this.post({ type: 'graph', id, graph: packed.view, cached: false }, packed.transfer);
+    const run = startLayout(build, clustering.clusters, cached ? savedPositions(cached) : undefined);
     const report = (final: boolean): void => {
       const xy = run.positions();
       this.post({ type: 'positions', id, xy, completed: run.completed, total: run.total, final }, [xy.buffer]);

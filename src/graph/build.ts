@@ -287,21 +287,65 @@ function makeNode(id: string, pages: readonly PageEntry[]): GraphNode {
   return node;
 }
 
+/**
+ * The pages of each title hash. A page of an encyclopedia links to dozens of others, few of them
+ * in the archive, so on `large` some 700,000 hashes are looked up and most are not there. A `Map`
+ * boxes and hashes every 53-bit number it is asked for; this table compares plain numbers, about
+ * ten times as fast (decision 5.6).
+ */
+class HashOwners {
+  private readonly mask: number;
+  private readonly hashes: Float64Array;
+  /** The pages of the hash in the same slot; undefined where the slot is free. */
+  private readonly pages: (number[] | undefined)[];
+
+  /** A table for at most `size` different hashes. */
+  constructor(size: number) {
+    // At most half full, so that a hash that is not there meets a free slot soon.
+    let slots = 16;
+    while (slots < size * 2) slots *= 2;
+    this.mask = slots - 1;
+    this.hashes = new Float64Array(slots);
+    this.pages = new Array<number[] | undefined>(slots).fill(undefined);
+  }
+
+  /** The slot of `hash`, or the free one it would take: the next ones are tried in turn. */
+  private slotOf(hash: number): number {
+    // The low bits of a hash are as random as any; `|` and `&` read the low 32 of a larger number.
+    let slot = hash & this.mask;
+    while (this.pages[slot] !== undefined && this.hashes[slot] !== hash) slot = (slot + 1) & this.mask;
+    return slot;
+  }
+
+  add(hash: number, page: number): void {
+    const slot = this.slotOf(hash);
+    const pages = this.pages[slot];
+    if (pages === undefined) {
+      this.hashes[slot] = hash;
+      this.pages[slot] = [page];
+    } else if (!pages.includes(page)) pages.push(page);
+  }
+
+  get(hash: number): readonly number[] | undefined {
+    return this.pages[this.slotOf(hash)];
+  }
+}
+
 /** Which page links to which, as `from * pageCount + to`, found through each page's title hashes. */
 function pageLinks(entries: readonly PageEntry[]): Set<number> {
-  const owners = new Map<number, number[]>();
+  let titles = 0;
+  for (const entry of entries) titles += entry.facts?.titleHashes.length ?? 0;
+  const owners = new HashOwners(titles);
   entries.forEach((entry, index) => {
-    for (const hash of entry.facts?.titleHashes ?? []) {
-      const list = owners.get(hash);
-      if (list === undefined) owners.set(hash, [index]);
-      else if (!list.includes(index)) list.push(index);
-    }
+    for (const hash of entry.facts?.titleHashes ?? []) owners.add(hash, index);
   });
   const links = new Set<number>();
   const count = entries.length;
   entries.forEach((entry, from) => {
     for (const hash of entry.facts?.linkHashes ?? []) {
-      for (const to of owners.get(hash) ?? []) if (to !== from) links.add(from * count + to);
+      const pages = owners.get(hash);
+      if (pages === undefined) continue;
+      for (const to of pages) if (to !== from) links.add(from * count + to);
     }
   });
   return links;
@@ -490,8 +534,9 @@ function prune(drafts: readonly Draft[], nodeCount: number, keep: number): Draft
   }
   const kept = new Set<Draft>();
   for (const list of incident) {
-    list.sort(heavierFirst);
-    for (const draft of list.slice(0, keep)) kept.add(draft);
+    // Ranked only where some are left out.
+    if (list.length > keep) list.sort(heavierFirst).length = keep;
+    for (const draft of list) kept.add(draft);
   }
   return drafts.filter((draft) => (draft.edge.type !== 'link' && draft.edge.type !== 'shared') || kept.has(draft));
 }
@@ -528,7 +573,8 @@ export function buildGraph(archive: Archive, filters: GraphFilters = {}, params:
 
   const visible = found.filter((draft) => shown[draft.a] === 1 && shown[draft.b] === 1);
   const pruned = prune(visible, nodes.length, params.pruneKeep);
-  const capped = [...pruned].sort(heavierFirst).slice(0, params.maxEdges);
+  // Ranked only when the cap leaves some out: what is kept is put in its own order below.
+  const capped = pruned.length > params.maxEdges ? [...pruned].sort(heavierFirst).slice(0, params.maxEdges) : pruned;
   capped.sort((x, y) => x.a - y.a || x.b - y.b || x.order - y.order);
 
   const edgesFound = countEdges(found);

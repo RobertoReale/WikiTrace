@@ -1,11 +1,12 @@
-// Bundled by graph-worker.spec.ts and explore.spec.ts and run in an extension page: stores a
-// synthetic archive, by default `large`, the one of BRIEF.md section 12's budgets, with its facts
-// and overrides, as the extension keeps it. Online lookups are turned off first, so the queue does
-// not try to look up thousands of pages on the bench. Not part of the extension's build.
+// Bundled by the graph's end-to-end specs and run in an extension page: stores a synthetic
+// archive, by default `large`, the one of BRIEF.md section 12's budgets, or one of any number of
+// subjects, with its facts and overrides, as the extension keeps it. Online lookups are turned off
+// first, so the queue does not try to look up thousands of pages on the bench. Not part of the
+// extension's build.
 
 import { openArchive, write } from '../../src/db/index';
 import { saveSettings } from '../../src/db/settings';
-import { archivePreset, type ArchivePreset } from '../fixtures/archive';
+import { archivePreset, generateArchive, type ArchivePreset } from '../fixtures/archive';
 
 export interface Filled {
   pages: number;
@@ -16,12 +17,13 @@ export interface Filled {
 }
 
 export interface GraphFill {
-  fill(preset?: ArchivePreset): Promise<Filled>;
+  /** Stores a preset, or an archive of that many subjects, of the presets' seed. */
+  fill(preset?: ArchivePreset | number): Promise<Filled>;
 }
 
-async function fill(preset: ArchivePreset = 'large'): Promise<Filled> {
+async function fill(preset: ArchivePreset | number = 'large'): Promise<Filled> {
   const started = performance.now();
-  const { archive } = archivePreset(preset);
+  const { archive } = typeof preset === 'number' ? generateArchive({ seed: 1, subjects: preset }) : archivePreset(preset);
   const db = await openArchive();
   await saveSettings(db, { lookups: false });
   // A store at a time: one transaction of everything would hold tens of megabytes at once.

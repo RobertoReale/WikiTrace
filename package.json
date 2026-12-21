@@ -22,7 +22,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint --max-warnings 0 src tests scripts",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "perf": "playwright test --config playwright.perf.config.ts"
   },
   "dependencies": {
     "@preact/signals": "2.12.0",

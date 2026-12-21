@@ -247,7 +247,10 @@ class Run implements LayoutRun {
   private done = 0;
   private readonly params: LayoutParams;
   private readonly xy: Float64Array;
-  private readonly graph: LayoutGraph;
+  /** The build's edges, by node index, until `graph` is made from them. */
+  private pairs: [number, number, number][];
+  /** ForceAtlas2's graph (`forceGraph`). */
+  private graph: LayoutGraph | undefined;
   private readonly settings: ForceAtlas2Settings;
   /** Where each old subject is held, x then y; NaN for a new one. Only when refining. */
   private readonly anchors: Float64Array | undefined;
@@ -263,7 +266,7 @@ class Run implements LayoutRun {
       const b = index.get(edge.target);
       if (a !== undefined && b !== undefined) pairs.push([a, b, edge.weight]);
     }
-    this.graph = weightedGraph(ids, pairs);
+    this.pairs = pairs;
     this.xy = new Float64Array(2 * ids.length);
     this.settings = {
       // LinLog keeps clusters apart: with the default model, on `medium`, a third of the subjects
@@ -290,8 +293,20 @@ class Run implements LayoutRun {
       const newShare = (ids.length - old.length) / ids.length;
       // A few iterations when little is new, more as more is: a large import needs room made.
       this.total = ids.length > 1 ? Math.round(params.refineIterations + (params.iterations - params.refineIterations) * newShare) : 0;
-      this.anchors = placeFromSaved(this.xy, ids, groups, this.graph, index, old, saved ?? new Map(), params);
+      this.anchors = placeFromSaved(this.xy, ids, groups, this.forceGraph(), index, old, saved ?? new Map(), params);
     }
+  }
+
+  /**
+   * ForceAtlas2's graph, made when it is first needed: some 0.3 s on `large`, which the first
+   * placement does not need, and the owner is waiting for that one (BRIEF.md section 12's 5 s).
+   */
+  private forceGraph(): LayoutGraph {
+    if (!this.graph) {
+      this.graph = weightedGraph(this.ids, this.pairs);
+      this.pairs = [];
+    }
+    return this.graph;
   }
 
   get completed(): number {
@@ -305,7 +320,7 @@ class Run implements LayoutRun {
   step(): void {
     if (this.finished) return;
     const iterations = Math.min(Math.max(1, Math.floor(this.params.stepIterations)), this.total - this.done);
-    settle(this.graph, this.xy, iterations, this.settings);
+    settle(this.forceGraph(), this.xy, iterations, this.settings);
     const anchors = this.anchors;
     if (anchors !== undefined) {
       const keep = 1 - this.params.hold;

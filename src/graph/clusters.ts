@@ -207,12 +207,15 @@ function communities(graph: Adjacency, params: GraphParams): Int32Array {
   const louvainGraph = new UndirectedGraph<Record<string, never>, { weight: number }>();
   for (let node = 0; node < n; node++) if ((graph.neighbours[node]?.length ?? 0) > 0) louvainGraph.addNode(String(node));
   if (louvainGraph.order === 0) return community;
+  // Keyed by count: graphology's own keys cost a fifth of making this graph on `large` (task 5.6),
+  // and its edges are kept in the order added whatever their keys, which is all Louvain reads.
+  let edges = 0;
   for (let a = 0; a < n; a++) {
     const neighbours = graph.neighbours[a] ?? [];
     const weights = graph.weights[a] ?? [];
     for (let i = 0; i < neighbours.length; i++) {
       const b = neighbours[i] ?? -1;
-      if (b > a) louvainGraph.addEdge(String(a), String(b), { weight: weights[i] ?? 0 });
+      if (b > a) louvainGraph.addEdgeWithKey(String(edges++), String(a), String(b), { weight: weights[i] ?? 0 });
     }
   }
   const found = louvain(louvainGraph, { getEdgeWeight: 'weight', resolution: params.clusterResolution, rng: seededRandom(params.clusterSeed) });
