@@ -27,6 +27,9 @@
 //
 // Filters (PLAN.md task 5.3): the view says which subjects and edges to show, and the renderer
 // hides the rest through sigma's `isHidden` state, without rebuilding the graph.
+//
+// Focus (PLAN.md task 5.5) draws one subject's surroundings with the same renderer, every subject
+// labelled, its centre marked (`highlight`), and no clusters' names (`RendererOptions`).
 
 import Graph from 'graphology';
 import Sigma, { DEFAULT_STYLES } from 'sigma';
@@ -170,6 +173,20 @@ function graphOf(view: GraphView, xy: Float32Array, pins: Pins): SubjectGraph {
   return graph;
 }
 
+export interface RendererOptions {
+  /**
+   * Whether clusters' names are written over the graph while zoomed out; by default they are.
+   * Focus leaves them out (PLAN.md task 5.5): its subjects are few, labelled, and placed in
+   * rings around one subject, not by cluster.
+   */
+  clusterNames?: boolean;
+  /**
+   * Whether every subject may be labelled, however small it is drawn, as space allows; by default
+   * only those drawn `LABEL_FROM_PX` wide. Focus's subjects are few, and are there to be read.
+   */
+  labelAll?: boolean;
+}
+
 export class GraphRenderer {
   private readonly sigma: SubjectSigma;
   private readonly names: HTMLElement;
@@ -195,14 +212,18 @@ export class GraphRenderer {
   private dropped = false;
   private lost = false;
   private killed = false;
+  /** Whether clusters' names are written over the graph (`RendererOptions.clusterNames`). */
+  private readonly clusterNames: boolean;
+  /** The subject marked by `highlight`, if any. */
+  private highlighted: string | undefined;
 
   /**
    * Draws `view` at the positions `xy` (x then y of each node, in the order of `view.nodes`) inside
    * `container`, which must have a size. Throws `WebGLUnavailable` when there is nothing to draw with.
    */
-  static create(container: HTMLElement, view: GraphView, xy: Float32Array, theme: Theme, events: RendererEvents = {}, pins: Pins = new Map()): GraphRenderer {
+  static create(container: HTMLElement, view: GraphView, xy: Float32Array, theme: Theme, events: RendererEvents = {}, pins: Pins = new Map(), options: RendererOptions = {}): GraphRenderer {
     if (!canDraw()) throw new WebGLUnavailable('This browser has WebGL turned off.');
-    return new GraphRenderer(container, view, xy, theme, events, pins);
+    return new GraphRenderer(container, view, xy, theme, events, pins, options);
   }
 
   private constructor(
@@ -212,7 +233,9 @@ export class GraphRenderer {
     theme: Theme,
     private readonly events: RendererEvents,
     pins: Pins,
+    options: RendererOptions,
   ) {
+    this.clusterNames = options.clusterNames ?? true;
     this.view = view;
     this.xy = xy;
     this.edgeKeys = edgeKeysOf(view);
@@ -222,7 +245,7 @@ export class GraphRenderer {
     try {
       this.sigma = new Sigma(graphOf(view, xy, this.pins), container, {
         styles: stylesOf(PALETTES[theme]),
-        settings: SETTINGS,
+        settings: options.labelAll === true ? { ...SETTINGS, labelRenderedSizeThreshold: 0 } : SETTINGS,
         customNodeState: { isFaded: false },
         customEdgeState: { isFaded: false },
       });
@@ -236,6 +259,17 @@ export class GraphRenderer {
     this.sigma.on('afterRender', () => {
       this.placeNames();
     });
+    if (options.labelAll === true) {
+      // Sigma 4.1.2 lays out a frame's labels before it makes the glyphs they need, so the labels
+      // of the first frame are drawn empty until something lays them out again: in Explore, the
+      // worker's next positions; in Focus, with its one set of positions, nothing (decision 5.5).
+      // Laid out again once, after the first frame: cheap for Focus's 150 subjects.
+      this.sigma.once('afterRender', () => {
+        requestAnimationFrame(() => {
+          if (!this.killed) this.sigma.refresh();
+        });
+      });
+    }
     this.sigma.on('webglContextLost', () => {
       this.lost = true;
       this.names.hidden = true;
@@ -323,6 +357,8 @@ export class GraphRenderer {
     this.clusterOf = Uint32Array.from(view.nodes, (node) => node.cluster);
     this.centres = clusterCentres(xy, this.clusterOf, view.clusters.length);
     const camera = this.sigma.getCamera().getState();
+    // Unmarked before it goes, in case sigma keeps a state by the subject's id.
+    this.highlight(undefined);
     const graph = graphOf(view, xy, this.pins);
     this.sigma.setGraph(graph);
     // Sigma 4.1.2's `setGraph` leaves its node-drag manager on the old graph, so a drag after a
@@ -389,6 +425,18 @@ export class GraphRenderer {
     this.selected = next;
     if (next !== undefined) this.sigma.setNodeState(next, { isHighlighted: true });
     this.showNeighbourhood();
+  }
+
+  /**
+   * Marks the subject `id` as the chosen one is marked, labelled and in front, without fading
+   * the others: Focus's subject in the centre. Undefined marks none. A new graph starts unmarked.
+   */
+  highlight(id: string | undefined): void {
+    if (this.killed) return;
+    const graph = this.sigma.getGraph();
+    if (this.highlighted !== undefined && graph.hasNode(this.highlighted)) this.sigma.setNodeState(this.highlighted, { isHighlighted: false });
+    this.highlighted = id !== undefined && graph.hasNode(id) ? id : undefined;
+    if (this.highlighted !== undefined) this.sigma.setNodeState(this.highlighted, { isHighlighted: true });
   }
 
   /** Moves the camera to the subject `id`, zooming in if it is far out. */
@@ -498,7 +546,7 @@ export class GraphRenderer {
   /** Writes the names of the biggest clusters at their centres while zoomed out, and none when zoomed in. */
   private placeNames(): void {
     const ratio = this.sigma.getCamera().ratio;
-    const shown = ratio >= CLUSTER_NAMES_FROM_RATIO && !this.lost ? this.placedNames() : [];
+    const shown = this.clusterNames && ratio >= CLUSTER_NAMES_FROM_RATIO && !this.lost ? this.placedNames() : [];
     shown.forEach((name, i) => {
       let span = this.spans[i];
       if (!span) {

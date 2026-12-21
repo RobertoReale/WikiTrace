@@ -295,6 +295,46 @@ describe('GraphClient', () => {
     await expect(pending).resolves.toBeNull();
   });
 
+  it('asks for Focus\'s build without subjects when told to, and again on Retry', () => {
+    const graphs = client();
+    const { handlers } = recorder();
+    graphs.build({}, handlers, { focus: true });
+    const worker = workers[0];
+    if (!worker) throw new Error('no worker');
+    worker.answer({ type: 'error', id: 1, message: 'The archive is unavailable' });
+    graphs.retry();
+    expect(worker.received).toEqual([
+      { type: 'build', id: 1, filters: {}, focus: true },
+      { type: 'build', id: 2, filters: {}, focus: true },
+    ]);
+  });
+
+  it('asks the worker for a subject\'s surroundings in the sequence of connections, and gives up when the worker stops', async () => {
+    const graphs = client();
+    const { seen, handlers } = recorder();
+    // No worker yet: nothing to ask.
+    await expect(graphs.focus('Q1', 2)).resolves.toBeNull();
+    graphs.build({}, handlers, { focus: true });
+    const worker = workers[0];
+    if (!worker) throw new Error('no worker');
+    const connections = graphs.connections('Q1');
+    const first = graphs.focus('Q1', 2);
+    const second = graphs.focus('Q2', 1);
+    expect(worker.received.slice(1)).toEqual([
+      { type: 'connections', id: 1, node: 'Q1' },
+      { type: 'focus', id: 2, node: 'Q1', steps: 2 },
+      { type: 'focus', id: 3, node: 'Q2', steps: 1 },
+    ]);
+    worker.answer({ type: 'focus', id: 2, node: 'Q1', steps: 2, focus: null });
+    await expect(first).resolves.toBeNull();
+    // An answer to connections is not taken for an answer to focus, nor the other way round.
+    worker.answer({ type: 'connections', id: 1, node: 'Q1', edges: [] });
+    await expect(connections).resolves.toEqual([]);
+    expect(seen).toEqual([]);
+    graphs.dispose();
+    await expect(second).resolves.toBeNull();
+  });
+
   it('terminates the worker when disposed', () => {
     const graphs = client();
     graphs.build({});

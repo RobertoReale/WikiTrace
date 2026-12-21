@@ -452,6 +452,24 @@ bubble to bubble, Enter opens one, and F2 or Rename names it in place; the name 
 keyed by the cluster's id (`src/ui/map/names.ts`), which a cluster keeps from build to build, so
 the name lasts. An empty name gives the automatic one back.
 
+The Focus tab (`src/ui/graph/focus.tsx`) shows one subject and its surroundings: the subject in
+the centre, the subjects one step away on a ring around it, and those two steps away on a ring
+outside, each beside the neighbour it is reached through. "One step" and "Two steps" choose how
+far it reaches. It shows at most 150 subjects with the one in the centre, and keeps the
+heaviest: a neighbour one step away weighs the weights of its edges to the subject added up, one
+two steps away the weaker edge of its strongest path. A line under the bar says how many are
+hidden ("11 more neighbours, with weaker connections, are hidden…"). Choosing the subjects and
+placing them is the graph worker's (`src/graph/focus.ts`, constants in `FOCUS_PARAMS`): the view
+asks for Focus's build, which sends no subjects (`focus: true`), then for one subject's
+surroundings at a time with a `focus` message, answered at once. The picture is drawn by Explore's
+renderer, every subject labelled as space allows and the one in the centre marked. Its panel is
+Explore's, with the subject's pages, visits, topic and connections with their reasons. Clicking a
+subject, a connection in the panel or a name in the list of the subjects shown moves to it, in a
+new entry of the history: Back, the browser's or the view's own, which names the subject it
+returns to, goes back through the subjects seen. The subject and the steps are in the address
+(`#/focus?subject=Q11&steps=1`): a subject's panel in Explore opens Focus on it with "Focus on its
+surroundings", and the Library and the popup will link to it the same way.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

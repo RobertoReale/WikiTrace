@@ -990,3 +990,62 @@ a.btn-secondary {
   margin-right: 6px;
   border-radius: 50%;
 }
+
+/* Focus (PLAN.md task 5.5): Explore's stage and panel, with Back, the reach and the list of neighbours. */
+.panel-actions {
+  margin: 6px 0 0;
+}
+
+.focus-back {
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.focus-centre {
+  color: var(--text);
+}
+
+.focus-steps {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.focus-steps legend {
+  float: left;
+  margin-right: 2px;
+  padding: 0;
+  color: var(--text2);
+}
+
+.focus-steps label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+}
+
+.focus-list summary {
+  cursor: pointer;
+  color: var(--text2);
+}
+
+.focus-ring h3 {
+  margin: 10px 0 4px;
+  font-size: 1em;
+  color: var(--text2);
+}
+
+.focus-ring ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}

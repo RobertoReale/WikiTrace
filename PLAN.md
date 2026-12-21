@@ -806,7 +806,7 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 5.2 Explore: asking why
 - [x] 5.3 Explore: filters and search
 - [x] 5.4 Map
-- [ ] 5.5 Focus
+- [x] 5.5 Focus
 - [ ] 5.6 Speed and endurance
 - [ ] 6.1 Library
 - [ ] 6.2 Trails
