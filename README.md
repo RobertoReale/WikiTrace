@@ -436,6 +436,22 @@ so a reload or a link keeps them. A search box finds subjects by name and by the
 pages' titles, whatever the accents and capitals (`src/ui/graph/search.ts`), and flies to the one
 chosen.
 
+The Map tab (`src/ui/map/view.tsx`) is the one the dashboard opens on. It draws one bubble per
+cluster in SVG, its area in proportion to its subjects, in its topic's colour, named, with
+lines for each bubble's three strongest connections to other clusters. The groups of
+unconnected subjects are set apart below, under "Not connected to the rest". At most 60 bubbles
+are drawn, the largest; the others are counted ("and 64 smaller groups"), which opens them as a
+list. The bubbles are placed in the graph worker, when a build asks for them with `map: true`
+(`src/graph/map.ts`, constants in `MAP_PARAMS`), and sent in a view without the subjects and
+edges, which the Map does not draw (`packMap`),
+each as near as it can be to the clusters it is most connected to, and each with its label as one
+rectangle that no other one overlaps; a label longer than its room is cut short with an ellipsis
+once measured. Opening a bubble goes to Explore limited to that cluster
+(`#/explore?cluster=cluster%3AQ11`), with "Every cluster" to lift the limit. Tab moves from
+bubble to bubble, Enter opens one, and F2 or Rename names it in place; the name is an override
+keyed by the cluster's id (`src/ui/map/names.ts`), which a cluster keeps from build to build, so
+the name lasts. An empty name gives the automatic one back.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

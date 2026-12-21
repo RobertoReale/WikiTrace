@@ -25,6 +25,9 @@
 // subjects and edges of the graph drawn, in the same frame; the period asks the worker for
 // another graph, drawn in place of this one. The filters are in the address with the subject.
 // The status says how much is shown, and says so in words when a cap of the build applies.
+//
+// The Map opens Explore limited to one cluster (task 5.4): a filter like the others, in the
+// address, which the camera frames once the layout is done.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TopicId } from '../../core/types';
@@ -113,6 +116,8 @@ export function ExploreView() {
   const filtering = useRef<ExploreFilters>(initial.filters);
   /** A subject named by the address, to move the camera to once the graph has its final places. */
   const flyTo = useRef<string | undefined>(chosen.current);
+  /** Whether the camera frames the cluster the address limits the graph to once it has its final places. */
+  const frameCluster = useRef(initial.filters.cluster !== undefined);
   /** Whether the positions drawn are the layout's last. */
   const layoutFinal = useRef(false);
   /** Whether the next graph keeps the camera where it is: yes after a change of topic, no after a change of period. */
@@ -141,7 +146,7 @@ export function ExploreView() {
   const node: GraphViewNode | undefined = selected === undefined ? undefined : nodes.get(selected);
   const hiding = hidesAny(filters);
   // Worked out again only when the graph or what the renderer hides changes, not the period.
-  const visibility = useMemo(() => (view ? visibilityOf(view, filters) : undefined), [view, filters.sites, filters.topics, filters.edges]);
+  const visibility = useMemo(() => (view ? visibilityOf(view, filters) : undefined), [view, filters.sites, filters.topics, filters.edges, filters.cluster]);
   const [choiceCounts, setChoiceCounts] = useState<FilterCounts | undefined>(undefined);
   // Counted after the frame that shows a click (effects run once the page is painted): what each
   // choice holds can wait for the next frame, the graph cannot.
@@ -200,9 +205,16 @@ export function ExploreView() {
 
   /** Moves to the subject the address names, once the graph has its final places. */
   const flyIfAsked = (): void => {
+    if (!renderer.current) return;
     const id = flyTo.current;
-    if (id === undefined || !renderer.current) return;
+    if (id === undefined) {
+      // Opened from the Map on one cluster: the camera frames it, once.
+      if (frameCluster.current) renderer.current.fitShown();
+      frameCluster.current = false;
+      return;
+    }
     flyTo.current = undefined;
+    frameCluster.current = false;
     if (drawn.current?.view.nodes.some((candidate) => candidate.id === id)) choose(id, true);
     else choose(undefined);
   };

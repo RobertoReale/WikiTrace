@@ -5,6 +5,7 @@
 import { UNSORTED } from '../core/topics';
 import { EDGE_TYPES, type GraphBuild } from '../graph/build';
 import type { Clustering } from '../graph/clusters';
+import { mapClusters } from '../graph/map';
 import type { GraphView, GraphViewNode } from './protocol';
 
 export interface Packed {
@@ -44,4 +45,16 @@ export function packGraph(build: GraphBuild, clustering: Clustering): Packed {
     view: { nodes, edges: { source, target, type, weight }, clusters, counts: build.counts },
     transfer: [source.buffer, target.buffer, type.buffer, weight.buffer],
   };
+}
+
+/**
+ * The Map's view of a build (PLAN.md task 5.4): its clusters placed as bubbles, without the
+ * subjects and edges, which the Map does not draw: its page takes in the clusters and bubbles,
+ * kilobytes, rather than 10,000 subjects and 60,000 edges on `large`.
+ */
+export function packMap(build: GraphBuild, clustering: Clustering): Packed {
+  const clusters = clustering.clusters.map(({ members, ...cluster }) => ({ ...cluster, size: members.length }));
+  const edges = { source: new Uint32Array(0), target: new Uint32Array(0), type: new Uint8Array(0), weight: new Float32Array(0) };
+  const view: GraphView = { nodes: [], edges, clusters, map: mapClusters(build, clustering), counts: build.counts };
+  return { view, transfer: [] };
 }

@@ -14,7 +14,7 @@ import { buildGraph, type GraphBuild, type GraphEdge } from '../graph/build';
 import { clusterGraph } from '../graph/clusters';
 import { startLayout } from '../graph/layout';
 import { CACHE_FORMAT, graphFingerprint, readArchive, savedPositions, writeCache, type CachedGraph } from './cache';
-import { packGraph } from './pack';
+import { packGraph, packMap } from './pack';
 import type { BuildRequest, FromGraphWorker, GraphStage, ToGraphWorker } from './protocol';
 
 /** Positions are reported at most this often while the layout runs (ms): about four times a second (BRIEF.md section 12). */
@@ -149,7 +149,7 @@ export class GraphRunner {
     if (cached) {
       print = graphFingerprint(archive, filters);
       if (cached.fingerprint === print) {
-        this.sendCached(id, cached);
+        this.sendCached(id, cached, job.request.map === true);
         return;
       }
       await this.checkpoint(job);
@@ -164,7 +164,7 @@ export class GraphRunner {
     this.progress(job, 'placing');
     const run = startLayout(build, clustering.clusters, cached ? savedPositions(cached) : undefined);
 
-    const packed = packGraph(build, clustering);
+    const packed = job.request.map === true ? packMap(build, clustering) : packGraph(build, clustering);
     this.latest = build;
     this.post({ type: 'graph', id, graph: packed.view, cached: false }, packed.transfer);
     const report = (final: boolean): void => {
@@ -194,8 +194,8 @@ export class GraphRunner {
     this.post({ type: 'done', id, cached: false });
   }
 
-  private sendCached(id: number, cached: CachedGraph): void {
-    const packed = packGraph(cached.build, cached.clustering);
+  private sendCached(id: number, cached: CachedGraph, map: boolean): void {
+    const packed = map ? packMap(cached.build, cached.clustering) : packGraph(cached.build, cached.clustering);
     this.latest = cached.build;
     this.post({ type: 'graph', id, graph: packed.view, cached: true }, packed.transfer);
     const xy = cached.positions.slice();

@@ -1,6 +1,7 @@
 // Explore's state lives in the address, so that a reload or a link brings it back and Back leaves
-// the tab as it was: the chosen subject (PLAN.md task 5.2) and the filters (task 5.3), as in
-// `#/explore?subject=Q11&site=wikipedia,treccani&topic=science&edge=trail,link&from=2026-01-01&to=2026-03-31`.
+// the tab as it was: the chosen subject (PLAN.md task 5.2), the filters (task 5.3) and the cluster
+// the Map opened it on (task 5.4), as in
+// `#/explore?subject=Q11&site=wikipedia,treccani&topic=science&edge=trail,link&from=2026-01-01&to=2026-03-31&cluster=cluster:Q11`.
 //
 // A filter missing from the address lets everything in; one present but empty lets nothing in
 // (`topic=` after every topic was clicked off). Values the address cannot mean are dropped, and
@@ -36,6 +37,7 @@ export function stateOfHash(hash: string): ExploreState {
       edges: listOf(params, 'edge') as EdgeType[] | undefined,
       from: params.get('from') ?? undefined,
       to: params.get('to') ?? undefined,
+      cluster: params.get('cluster') ?? undefined,
     }),
   };
   const subject = params.get('subject');
@@ -58,6 +60,7 @@ export function exploreHash(state: ExploreState): string {
   if (filters.edges) params.set('edge', filters.edges.join(','));
   if (filters.from !== undefined) params.set('from', filters.from);
   if (filters.to !== undefined) params.set('to', filters.to);
+  if (filters.cluster !== undefined) params.set('cluster', filters.cluster);
   const query = params.toString().replaceAll('%2C', ',');
   return query === '' ? hrefOf('explore') : `${hrefOf('explore')}?${query}`;
 }

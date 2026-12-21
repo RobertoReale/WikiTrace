@@ -10,6 +10,7 @@ import { openArchive, read, write, type ArchiveDb } from '../../src/db/index';
 import { EDGE_TYPES, buildGraph } from '../../src/graph/build';
 import { clusterGraph } from '../../src/graph/clusters';
 import { layoutGraph } from '../../src/graph/layout';
+import { mapClusters } from '../../src/graph/map';
 import { LAYOUT_PARAMS } from '../../src/graph/params';
 import { CACHE_FORMAT, CACHE_NAME, graphFingerprint, readArchive, type CachedGraph } from '../../src/worker/cache';
 import type { FromGraphWorker, GraphMessage, PositionsMessage } from '../../src/worker/protocol';
@@ -151,6 +152,36 @@ describe('the graph worker', () => {
     const final = positionsOf(2)[0]?.message;
     expect(final?.final).toBe(true);
     expect(final?.xy).toEqual(positionsOf(1).at(-1)?.message.xy);
+  });
+
+  it('places the clusters as the Map\'s bubbles only when asked, built or cached', { timeout: SLOW }, async () => {
+    const { archive } = archivePreset('small');
+    const db = await archiveDb(archive);
+    const { runner, graphOf } = runnerOn(db);
+
+    runner.receive({ type: 'build', id: 1, filters: {}, map: true });
+    await runner.idle();
+    runner.receive({ type: 'build', id: 2, filters: {} });
+    await runner.idle();
+    runner.receive({ type: 'build', id: 3, filters: {}, map: true });
+    await runner.idle();
+
+    const build = buildGraph(archive);
+    const expected = mapClusters(build, clusterGraph(build, archive));
+    expect(graphOf(1)?.graph.map).toEqual(expected);
+    expect(graphOf(2)?.cached).toBe(true);
+    expect(graphOf(2)?.graph.map).toBeUndefined();
+    expect(graphOf(3)?.cached).toBe(true);
+    expect(graphOf(3)?.graph.map).toEqual(expected);
+    // The Map's view carries the clusters and their counts, not the subjects and edges it does not draw.
+    for (const id of [1, 3]) {
+      const view = graphOf(id)?.graph;
+      expect(view?.nodes).toEqual([]);
+      expect(view?.edges.source).toHaveLength(0);
+      expect(view?.clusters).toEqual(graphOf(2)?.graph.clusters);
+      expect(view?.counts).toEqual(graphOf(2)?.graph.counts);
+    }
+    expect(graphOf(2)?.graph.nodes.length).toBe(build.nodes.length);
   });
 
   it('builds again when anything a build reads changes, starting from the cached clusters and positions', { timeout: SLOW }, async () => {

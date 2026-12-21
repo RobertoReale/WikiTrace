@@ -8,12 +8,18 @@ import type { PageTopic } from '../../src/core/topics';
 import type { SiteId } from '../../src/core/types';
 import { EDGE_TYPES, type EdgeType } from '../../src/graph/build';
 import { exploreHash, stateOfHash } from '../../src/ui/graph/address';
-import { buildFiltersOf, capsNote, dayOf, dayStart, filterCounts, normalFilters, summary, toggled, TOPIC_IDS, visibilityOf, type ExploreFilters } from '../../src/ui/graph/filters';
+import { buildFiltersOf, capsNote, clusterName, dayOf, dayStart, filterCounts, hidesAny, normalFilters, summary, toggled, TOPIC_IDS, visibilityOf, type ExploreFilters } from '../../src/ui/graph/filters';
 import { foldText, searchIndexOf, searchSubjects } from '../../src/ui/graph/search';
-import type { GraphView, GraphViewNode } from '../../src/worker/protocol';
+import { mapClusters } from '../../src/graph/map';
+import type { GraphView, GraphViewCluster, GraphViewNode } from '../../src/worker/protocol';
 
 function node(id: string, label: string, sites: SiteId[], topic: PageTopic, visits = 1, pages: string[] = [id]): GraphViewNode {
-  return { id, label, pages, sites, visits, firstVisit: 0, lastVisit: 0, cluster: 0, topic };
+  // Il Post's two articles are the second cluster, the rest the first.
+  return { id, label, pages, sites, visits, firstVisit: 0, lastVisit: 0, cluster: id.startsWith('ilpost:') ? 1 : 0, topic };
+}
+
+function cluster(id: string, name: string, size: number): GraphViewCluster {
+  return { id, name, named: false, autoName: name, topic: 'science', colour: 'science', unconnected: false, size };
 }
 
 /** Five subjects on three sites and three topics, and one edge of each type plus a second link. */
@@ -40,7 +46,8 @@ const VIEW: GraphView = (() => {
       type: Uint8Array.from(edges, (e) => EDGE_TYPES.indexOf(e[2])),
       weight: Float32Array.from(edges, () => 1),
     },
-    clusters: [],
+    clusters: [cluster('cluster:Q1', 'Entropìa, Calore, Guerra dei trent\'anni', 3), cluster('cluster:ilpost:b', 'Entropia e disordine, Il caldo di luglio', 2)],
+    map: mapClusters({ edges: [] }, { clusters: [] }),
     counts: {
       subjects: 5,
       shownSubjects: 5,
@@ -94,6 +101,24 @@ describe('visibilityOf', () => {
   it('hides everything when a filter lets nothing in', () => {
     expect(shown({ topics: [] })).toEqual({ nodes: [], edges: [] });
     expect(shown({ edges: [] }).edges).toEqual([]);
+  });
+
+  it('shows only the subjects of the cluster the Map opened it on, with the other filters', () => {
+    expect(shown({ cluster: 'cluster:ilpost:b' })).toEqual({ nodes: ['ilpost:a', 'ilpost:b'], edges: [4] });
+    expect(shown({ cluster: 'cluster:Q1' })).toEqual({ nodes: ['Q1', 'Q2', 'Q3'], edges: [0, 1, 2] });
+    expect(shown({ cluster: 'cluster:Q1', topics: ['science'] })).toEqual({ nodes: ['Q1', 'Q2'], edges: [0, 1] });
+    expect(clusterName(VIEW, { cluster: 'cluster:ilpost:b' })).toBe('Entropia e disordine, Il caldo di luglio');
+    // The legend counts only what is in the cluster.
+    const filters: ExploreFilters = { cluster: 'cluster:ilpost:b' };
+    const counts = filterCounts(VIEW, filters, visibilityOf(VIEW, filters));
+    expect([...counts.topics]).toEqual([['society', 1], ['science', 1]]);
+    expect([...counts.sites]).toEqual([['ilpost', 2]]);
+  });
+
+  it('shows nothing for a cluster this graph does not have', () => {
+    expect(shown({ cluster: 'cluster:gone' })).toEqual({ nodes: [], edges: [] });
+    expect(clusterName(VIEW, { cluster: 'cluster:gone' })).toBeUndefined();
+    expect(hidesAny({ cluster: 'cluster:gone' })).toBe(true);
   });
 });
 
@@ -150,6 +175,14 @@ describe('the filters in the address', () => {
     expect(stateOfHash('#/explore?site=moon,ilpost&from=yesterday&topic=nonsense')).toEqual({ filters: { sites: ['ilpost'], topics: [] } });
     expect(stateOfHash('#/library?site=ilpost')).toEqual({ filters: {} });
     expect(stateOfHash('#/explore')).toEqual({ filters: {} });
+  });
+
+  it('writes the cluster the Map opened it on, and reads it back', () => {
+    const hash = exploreHash({ filters: { cluster: 'cluster:wiki:it:Roma#2' } });
+    expect(hash).toBe('#/explore?cluster=cluster%3Awiki%3Ait%3ARoma%232');
+    expect(stateOfHash(hash)).toEqual({ filters: { cluster: 'cluster:wiki:it:Roma#2' } });
+    // Only a cluster's id: a subject's is not one.
+    expect(stateOfHash('#/explore?cluster=Q11')).toEqual({ filters: {} });
   });
 });
 

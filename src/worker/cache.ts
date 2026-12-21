@@ -23,7 +23,7 @@ export const CACHE_NAME = 'graph';
  * another version is not read, so no build of the old code is taken for one of the new.
  * The parameters need no raise: they are part of the fingerprint.
  */
-export const CACHE_FORMAT = 1;
+export const CACHE_FORMAT = 2;
 
 export interface CachedGraph {
   format: number;

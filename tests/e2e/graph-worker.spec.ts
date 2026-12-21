@@ -60,7 +60,9 @@ async function bundle(file: string): Promise<string> {
 /** A dashboard tab, once it has read the archive's counts, with the harness in place of its shell. */
 async function openHarness(context: BrowserContext, extensionId: string, code: string): Promise<Page> {
   const page = await context.newPage();
-  await page.goto(`chrome-extension://${extensionId}/dashboard.html`);
+  // On a tab that builds no graph: the Map, which the dashboard opens on, would start a graph
+  // worker of its own next to the harness's, and its work would be measured with the harness's.
+  await page.goto(`chrome-extension://${extensionId}/dashboard.html#/import`);
   // Its own reading of the archive is over before anything is measured.
   await expect(page.getByRole('list', { name: 'Pages and visits per site' })).toBeVisible({ timeout: 30_000 });
   await page.evaluate(code);

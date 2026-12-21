@@ -98,3 +98,52 @@ export const LAYOUT_PARAMS: Readonly<LayoutParams> = Object.freeze({
   hold: 0.5,
   jitter: 0.5,
 });
+
+/**
+ * The Map's constants (`src/graph/map.ts`, PLAN.md task 5.4). Distances are in the map's own
+ * units, which the Map draws as CSS pixels when it has the room.
+ */
+export interface MapParams {
+  /** The most clusters drawn as bubbles: the largest; the others are counted and listed. */
+  maxBubbles: number;
+  /** The radius of the largest cluster's bubble; the others' areas are in proportion to their subjects. */
+  maxRadius: number;
+  /** The least radius, so that a cluster of five can still be pointed at. */
+  minRadius: number;
+  /** The size of a label's text. */
+  fontSize: number;
+  /** The distance from one line of a label to the next: its name, then its count. */
+  lineHeight: number;
+  /** The space between a bubble and its label. */
+  labelGap: number;
+  /** The widest a label is given: a longer name is cut short, with an ellipsis. */
+  maxLabelWidth: number;
+  /** The width a character is reckoned at, in `fontSize`s, to give a label its room before it is measured. */
+  charWidth: number;
+  /** The least space between two bubbles with their labels. */
+  gap: number;
+  /** How many of its strongest connections each bubble draws. */
+  linksPerBubble: number;
+  /** The space between the connected clusters and the groups set apart below them, which holds their caption. */
+  apartGap: number;
+  /** The widest row of groups set apart when the connected clusters are narrower. */
+  apartMinWidth: number;
+  /** The empty border around everything. */
+  margin: number;
+}
+
+export const MAP_PARAMS: Readonly<MapParams> = Object.freeze({
+  maxBubbles: 60,
+  maxRadius: 56,
+  minRadius: 10,
+  fontSize: 12,
+  lineHeight: 15,
+  labelGap: 5,
+  maxLabelWidth: 150,
+  charWidth: 0.6,
+  gap: 8,
+  linksPerBubble: 3,
+  apartGap: 44,
+  apartMinWidth: 640,
+  margin: 16,
+});

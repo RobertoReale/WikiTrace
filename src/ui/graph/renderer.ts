@@ -50,6 +50,10 @@ const CAMERA_MS = 250;
 /** Moving to a subject zooms in at least this far (sigma's ratio), so that its neighbours can be read. */
 const FOCUS_RATIO = 0.35;
 const FOCUS_MS = 400;
+/** The room around the subjects `fitShown` frames, as a factor of their extent. */
+const FIT_ROOM = 1.3;
+/** The least extent `fitShown` frames, so that a cluster of a few subjects close together is not blown up. */
+const FIT_LEAST = 0.1;
 
 interface NodeAttributes {
   x: number;
@@ -439,6 +443,34 @@ export class GraphRenderer {
 
   setTheme(theme: Theme): void {
     if (!this.killed) this.sigma.setStyles(stylesOf(PALETTES[theme]));
+  }
+
+  /**
+   * Moves the camera onto the subjects the filters show, as when the Map opens Explore on one
+   * cluster (PLAN.md task 5.4); the whole graph when they show none.
+   */
+  fitShown(): void {
+    if (this.killed) return;
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+    this.view.nodes.forEach((node, i) => {
+      if ((this.shownNodes?.[i] ?? 1) !== 1) return;
+      const data = this.sigma.getNodeDisplayData(node.id);
+      if (!data) return;
+      left = Math.min(left, data.x);
+      right = Math.max(right, data.x);
+      top = Math.min(top, data.y);
+      bottom = Math.max(bottom, data.y);
+    });
+    if (left > right) {
+      this.fit();
+      return;
+    }
+    // Display positions are in the camera's space, where the whole graph spans 1 at ratio 1.
+    const ratio = Math.min(1, Math.max(right - left, bottom - top, FIT_LEAST) * FIT_ROOM);
+    void this.sigma.getCamera().animate({ x: (left + right) / 2, y: (top + bottom) / 2, ratio }, { duration: FOCUS_MS });
   }
 
   /** Shows the whole graph. */

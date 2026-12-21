@@ -846,3 +846,147 @@ a.btn-primary {
     0 0 4px var(--bg0),
     0 0 8px var(--bg0);
 }
+
+/* ─── Map (PLAN.md task 5.4) ─────────────────────────────────────────────── */
+
+.map {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.map-status {
+  color: var(--text2);
+}
+
+/* One line, always there: the map never moves when a bubble is pointed at. */
+.map-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.map-bar-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.map-bar-count {
+  color: var(--text2);
+}
+
+a.btn-secondary {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.map-stage {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+/* Drawn at its own size when there is room, smaller (in proportion) when there is not. */
+.map-svg {
+  max-width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.map-links line {
+  stroke: var(--text3);
+  stroke-opacity: 0.45;
+  stroke-linecap: round;
+}
+
+.map-bubble {
+  cursor: pointer;
+  outline: none;
+}
+
+/* Opaque: the lines between bubbles run from centre to centre, under them. */
+.map-bubble circle {
+  stroke: var(--bg0);
+  stroke-width: 1.5;
+}
+
+/* The groups of unconnected subjects, set apart. */
+.map-bubble.apart circle {
+  fill-opacity: 0.55;
+  stroke: var(--text3);
+  stroke-dasharray: 3 3;
+}
+
+.map-bubble:hover circle,
+.map-bubble:focus-visible circle {
+  fill-opacity: 1;
+  stroke: var(--focus);
+  stroke-width: 3;
+  stroke-dasharray: none;
+}
+
+.map-name,
+.map-count,
+.map-caption {
+  /* A halo of the background, so that a line drawn under a label never crosses its letters. */
+  paint-order: stroke;
+  stroke: var(--bg0);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.map-name {
+  fill: var(--text);
+  font-weight: 600;
+}
+
+.map-bubble:focus-visible .map-name {
+  fill: var(--accent-text);
+  text-decoration: underline;
+}
+
+.map-count,
+.map-caption {
+  fill: var(--text2);
+}
+
+.map-name-field {
+  width: 100%;
+  padding: 2px 4px;
+  border: 1px solid var(--focus);
+  border-radius: 4px;
+  background: var(--bg0);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+}
+
+.map-rest-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.map-rest-list a {
+  color: var(--text);
+}
+
+.map-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 50%;
+}

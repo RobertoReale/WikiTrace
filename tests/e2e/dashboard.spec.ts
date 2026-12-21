@@ -22,6 +22,7 @@ const TABS = [
 
 /** The tabs whose view is built, and what each shows on an empty archive; the others show a placeholder. */
 const BUILT = new Map<string, (page: Page) => Promise<void>>([
+  ['map', (page) => expect(page.getByRole('heading', { level: 3, name: 'Nothing to map yet' })).toBeVisible()],
   ['import', (page) => expect(page.locator('main').getByRole('button').first()).toBeVisible()],
   ['explore', (page) => expect(page.getByRole('heading', { level: 3, name: 'Nothing to draw yet' })).toBeVisible()],
 ]);
@@ -125,7 +126,7 @@ test('a view that throws shows its message while the other views and the counts 
 
   await nav.getByRole('link', { name: 'Map', exact: true }).click();
   await expect(alert).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Map is not built yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Nothing to map yet' })).toBeVisible();
 
   // Opened again, the view tries again and fails again; Retry does the same.
   await page.goBack();

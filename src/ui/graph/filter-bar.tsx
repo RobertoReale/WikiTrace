@@ -16,7 +16,7 @@ import { EDGE_TYPES, type EdgeType } from '../../graph/build';
 import type { GraphView } from '../../worker/protocol';
 import { theme } from '../theme';
 import { GROUP_NAMES } from './connections';
-import { hasPeriod, SITE_IDS, toggled, TOPIC_IDS, type ExploreFilters, type FilterCounts, type FiltersInput } from './filters';
+import { clusterName, hasPeriod, SITE_IDS, toggled, TOPIC_IDS, type ExploreFilters, type FilterCounts, type FiltersInput } from './filters';
 import { PALETTES } from './palette';
 import { searchIndexOf, searchSubjects } from './search';
 
@@ -77,6 +77,16 @@ export function FilterBar({ view, filters, counts, shown, onFilters, onFind }: F
     <div class="graph-filters">
       <div class="filter-row">
         <SearchBox view={view} shown={shown} onFind={onFind} />
+        {filters.cluster !== undefined && (
+          <div class="filter-group filter-cluster" role="group" aria-label="Cluster">
+            <span>
+              Only <strong>{clusterName(view, filters) ?? 'a cluster this graph does not have'}</strong>
+            </span>
+            <button type="button" class="btn-secondary" onClick={() => { set({ cluster: undefined }); }}>
+              Every cluster
+            </button>
+          </div>
+        )}
         {present.sites.length > 1 && (
           <div class="filter-group" role="group" aria-label="Sites">
             {present.sites.map((site) => (
