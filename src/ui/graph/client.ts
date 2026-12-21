@@ -9,7 +9,8 @@
 // starts a new one. A crash of the worker, or a build that fails, is reported with Retry.
 
 import type { GraphEdge, GraphFilters } from '../../graph/build';
-import type { BuildRequest, FromGraphWorker, GraphStage, GraphView, PositionsMessage, ToGraphWorker } from '../../worker/protocol';
+import type { FocusSteps } from '../../graph/focus';
+import type { BuildRequest, FocusView, FromGraphWorker, GraphStage, GraphView, PositionsMessage, ToGraphWorker } from '../../worker/protocol';
 import { showToast } from '../toasts';
 
 /** The worker's file in the build, next to the dashboard (scripts/build.mjs). */
@@ -47,6 +48,8 @@ interface GraphRequest {
   handlers: GraphHandlers;
   /** Whether the Map's bubbles are wanted too. */
   map: boolean;
+  /** Whether it is Focus's build, without the subjects and edges. */
+  focus: boolean;
 }
 
 interface Stopping {
@@ -73,6 +76,8 @@ export class GraphClient {
   private nextQuery = 1;
   /** `connections` requests not yet answered, by id. */
   private readonly queries = new Map<number, (edges: GraphEdge[] | null) => void>();
+  /** `focus` requests not yet answered, by id, in the same sequence. */
+  private readonly focusQueries = new Map<number, (focus: FocusView | null) => void>();
 
   constructor(options: GraphClientOptions = {}) {
     this.createWorker = options.createWorker ?? (() => new Worker(WORKER_URL));
@@ -87,11 +92,12 @@ export class GraphClient {
 
   /**
    * Asks for the graph within `filters`, abandoning any request before it; with the clusters
-   * placed as the Map's bubbles when `map`.
+   * placed as the Map's bubbles when `map`; without its subjects and edges when `focus`, which
+   * then asks for one subject's surroundings at a time (`focus()`).
    */
-  build(filters: GraphFilters, handlers: GraphHandlers = {}, { map = false }: { map?: boolean } = {}): void {
+  build(filters: GraphFilters, handlers: GraphHandlers = {}, { map = false, focus = false }: { map?: boolean; focus?: boolean } = {}): void {
     const previous = this.current;
-    const request: GraphRequest = { id: this.nextId++, filters, handlers, map };
+    const request: GraphRequest = { id: this.nextId++, filters, handlers, map, focus };
     this.current = request;
     this.last = request;
     if (previous) void this.stop(previous.id);
@@ -108,7 +114,7 @@ export class GraphClient {
 
   /** Asks again for the last graph asked for, in a new worker if the last one stopped working. */
   retry(): void {
-    if (this.last) this.build(this.last.filters, this.last.handlers, { map: this.last.map });
+    if (this.last) this.build(this.last.filters, this.last.handlers, { map: this.last.map, focus: this.last.focus });
   }
 
   /**
@@ -127,6 +133,22 @@ export class GraphClient {
     });
   }
 
+  /**
+   * `node` and its surroundings up to `steps` away, chosen and placed by the worker in the graph
+   * last received (PLAN.md task 5.5). Null when the worker has none to give, as `connections`, or
+   * when that graph has no such subject.
+   */
+  focus(node: string, steps: FocusSteps): Promise<FocusView | null> {
+    const worker = this.worker;
+    if (!worker) return Promise.resolve(null);
+    const id = this.nextQuery++;
+    return new Promise((resolve) => {
+      this.focusQueries.set(id, resolve);
+      const message: ToGraphWorker = { type: 'focus', id, node, steps };
+      worker.postMessage(message);
+    });
+  }
+
   /** Stops everything and the worker with it: the page is leaving. */
   dispose(): void {
     this.current = undefined;
@@ -136,6 +158,7 @@ export class GraphClient {
   private send(request: GraphRequest): void {
     const message: BuildRequest = { type: 'build', id: request.id, filters: request.filters };
     if (request.map) message.map = true;
+    if (request.focus) message.focus = true;
     this.ensureWorker().postMessage(message);
   }
 
@@ -180,6 +203,8 @@ export class GraphClient {
     // Nothing will answer them now.
     for (const resolve of this.queries.values()) resolve(null);
     this.queries.clear();
+    for (const resolve of this.focusQueries.values()) resolve(null);
+    this.focusQueries.clear();
   }
 
   private settle(id: number, stopping: Stopping, how: Stopped): void {
@@ -194,6 +219,12 @@ export class GraphClient {
       const resolve = this.queries.get(message.id);
       this.queries.delete(message.id);
       resolve?.(message.edges);
+      return;
+    }
+    if (message.type === 'focus') {
+      const resolve = this.focusQueries.get(message.id);
+      this.focusQueries.delete(message.id);
+      resolve?.(message.focus);
       return;
     }
     const stopping = this.stopping.get(message.id);

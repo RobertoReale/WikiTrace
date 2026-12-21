@@ -9,6 +9,7 @@ import type { Archive } from '../../src/core/types';
 import { openArchive, read, write, type ArchiveDb } from '../../src/db/index';
 import { EDGE_TYPES, buildGraph } from '../../src/graph/build';
 import { clusterGraph } from '../../src/graph/clusters';
+import { focusOn } from '../../src/graph/focus';
 import { layoutGraph } from '../../src/graph/layout';
 import { mapClusters } from '../../src/graph/map';
 import { LAYOUT_PARAMS } from '../../src/graph/params';
@@ -343,6 +344,73 @@ describe('the graph worker', () => {
     await fresh.runner.idle();
     fresh.runner.receive({ type: 'connections', id: 4, node });
     expect(fresh.sent.at(-1)?.message).toEqual({ type: 'connections', id: 4, node, edges: expected });
+  });
+
+  it('answers a subject\'s surroundings for Focus from the last graph sent, built or cached, after a build without subjects', { timeout: SLOW }, async () => {
+    const { archive } = archivePreset('small');
+    const db = await archiveDb(archive);
+    const { runner, sent, graphOf } = runnerOn(db);
+    const answer = (id: number) => sent.find((item) => item.message.type === 'focus' && item.message.id === id);
+
+    // No graph yet: nothing known.
+    runner.receive({ type: 'focus', id: 1, node: 'Q1', steps: 1 });
+    expect(answer(1)?.message).toEqual({ type: 'focus', id: 1, node: 'Q1', steps: 1, focus: null });
+
+    runner.receive({ type: 'build', id: 1, filters: {}, focus: true });
+    await runner.idle();
+    // Focus's build carries the counts and clusters, not the subjects and edges it does not draw.
+    expect(graphOf(1)?.graph.nodes).toEqual([]);
+    expect(graphOf(1)?.graph.edges.source).toHaveLength(0);
+    expect(graphOf(1)?.graph.clusters.length).toBeGreaterThan(0);
+
+    const build = buildGraph({ ...archive, removed: [], reading: [] });
+    const clustering = clusterGraph(build, archive);
+    const degree = new Map<string, number>();
+    for (const edge of build.edges) for (const end of [edge.source, edge.target]) degree.set(end, (degree.get(end) ?? 0) + 1);
+    const [node] = [...degree].sort((a, b) => b[1] - a[1])[0] ?? [];
+    if (node === undefined) throw new Error('small has no edges');
+    const expected = focusOn(build, node, 2);
+    if (!expected) throw new Error('no focus');
+
+    runner.receive({ type: 'focus', id: 2, node, steps: 2 });
+    const sentFocus = answer(2);
+    if (sentFocus?.message.type !== 'focus' || !sentFocus.message.focus) throw new Error('no focus answered');
+    const view = sentFocus.message.focus;
+    expect(view.graph.nodes.map((n) => n.id)).toEqual(expected.subjects.map((s) => s.id));
+    expect(view.graph.nodes[0]?.id).toBe(node);
+    expect([...view.rings]).toEqual(expected.subjects.map((s) => s.steps));
+    expect([...view.xy]).toEqual([...expected.xy]);
+    expect(view.found).toEqual(expected.found);
+    expect(view.shown).toEqual(expected.shown);
+    // Colours from the clusters, as in Explore.
+    expect(view.graph.nodes.map((n) => n.topic)).toEqual(expected.subjects.map((s) => clustering.nodeTopics.get(s.id)?.topic));
+    // The edges between the subjects shown, as indices of its own nodes.
+    const ids = view.graph.nodes.map((n) => n.id);
+    expect(Array.from(view.graph.edges.source, (s, e) => `${ids[s] ?? '?'}>${ids[view.graph.edges.target[e] ?? -1] ?? '?'}`)).toEqual(expected.edges.map((e) => `${build.edges[e]?.source ?? ''}>${build.edges[e]?.target ?? ''}`));
+    // The panel's connections and the names of their other ends, shown or not.
+    const connections = build.edges.filter((edge) => edge.source === node || edge.target === node);
+    expect(view.connections).toEqual(connections);
+    for (const edge of connections) {
+      const other = edge.source === node ? edge.target : edge.source;
+      expect(view.names[other]).toBe(build.nodes.find((n) => n.id === other)?.label);
+    }
+    // The arrays travel transferred.
+    expect(sentFocus.transfer).toContain(view.xy.buffer);
+    expect(sentFocus.transfer).toContain(view.rings.buffer);
+
+    runner.receive({ type: 'focus', id: 3, node: 'no such subject', steps: 2 });
+    expect(answer(3)?.message).toMatchObject({ focus: null });
+
+    // From a new worker, once it has opened the graph from the cache.
+    const fresh = runnerOn(db);
+    fresh.runner.receive({ type: 'build', id: 1, filters: {}, focus: true });
+    await fresh.runner.idle();
+    expect(fresh.graphOf(1)?.cached).toBe(true);
+    expect(fresh.graphOf(1)?.graph.nodes).toEqual([]);
+    fresh.runner.receive({ type: 'focus', id: 4, node, steps: 1 });
+    const cachedAnswer = fresh.sent.at(-1)?.message;
+    if (cachedAnswer?.type !== 'focus') throw new Error('no focus answered');
+    expect(cachedAnswer.focus?.graph.nodes.map((n) => n.id)).toEqual(focusOn(build, node, 1)?.subjects.map((s) => s.id));
   });
 
   it('gives an empty archive an empty graph', async () => {

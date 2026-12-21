@@ -8,14 +8,18 @@
 // interrupted: on `large`, a layout step takes about 0.4 s, and the first one about 5 s while the
 // engine compiles the layout library. So the page does not wait for a checkpoint to stop a build
 // for good: it terminates the worker (src/ui/graph/client.ts).
+//
+// A subject's connections (PLAN.md task 5.2) and its surroundings for Focus (task 5.5) are
+// answered at once from the last graph sent, between two checkpoints of a running build.
 
 import { openArchive, type ArchiveDb } from '../db/index';
 import { buildGraph, type GraphBuild, type GraphEdge } from '../graph/build';
-import { clusterGraph } from '../graph/clusters';
+import { clusterGraph, type Clustering } from '../graph/clusters';
+import { focusOn, type FocusSteps } from '../graph/focus';
 import { startLayout } from '../graph/layout';
 import { CACHE_FORMAT, graphFingerprint, readArchive, savedPositions, writeCache, type CachedGraph } from './cache';
-import { packGraph, packMap } from './pack';
-import type { BuildRequest, FromGraphWorker, GraphStage, ToGraphWorker } from './protocol';
+import { packBare, packFocus, packGraph, packMap, type Packed } from './pack';
+import type { BuildRequest, FocusMessage, FromGraphWorker, GraphStage, ToGraphWorker } from './protocol';
 
 /** Positions are reported at most this often while the layout runs (ms): about four times a second (BRIEF.md section 12). */
 export const REPORT_EVERY = 250;
@@ -62,6 +66,8 @@ export class GraphRunner {
    * edges without them (protocol.ts) and asks for those of the subject it shows.
    */
   private latest: GraphBuild | undefined;
+  /** The clusters of `latest`, for the subjects' colours in Focus. */
+  private latestClustering: Clustering | undefined;
 
   constructor(options: RunnerOptions) {
     this.post = options.post;
@@ -73,6 +79,8 @@ export class GraphRunner {
   receive(message: ToGraphWorker): void {
     if (message.type === 'connections') {
       this.post({ type: 'connections', id: message.id, node: message.node, edges: this.connectionsOf(message.node) });
+    } else if (message.type === 'focus') {
+      this.answerFocus(message.id, message.node, message.steps);
     } else if (message.type === 'build') {
       for (const job of this.jobs.values()) job.stopped = true;
       const job: Job = { request: message, stopped: false };
@@ -91,6 +99,27 @@ export class GraphRunner {
     const build = this.latest;
     if (!build?.nodes.some((candidate) => candidate.id === node)) return null;
     return build.edges.filter((edge) => edge.source === node || edge.target === node);
+  }
+
+  /** Answers a `focus` request from the last graph sent: null when it has no such subject. */
+  private answerFocus(id: number, node: string, steps: FocusSteps): void {
+    const build = this.latest;
+    const clustering = this.latestClustering;
+    const focus = build && clustering ? focusOn(build, node, steps) : null;
+    if (!build || !clustering || !focus) {
+      this.post({ type: 'focus', id, node, steps, focus: null });
+      return;
+    }
+    const packed = packFocus(build, clustering, focus);
+    const message: FocusMessage = { type: 'focus', id, node, steps, focus: packed.view };
+    this.post(message, packed.transfer);
+  }
+
+  /** The view a build request asks for: the whole graph, the Map's, or Focus's. */
+  private pack(request: BuildRequest, build: GraphBuild, clustering: Clustering): Packed {
+    if (request.map === true) return packMap(build, clustering);
+    if (request.focus === true) return packBare(build, clustering);
+    return packGraph(build, clustering);
   }
 
   /** Resolves once every build asked for so far has finished, failed or stopped. */
@@ -149,7 +178,7 @@ export class GraphRunner {
     if (cached) {
       print = graphFingerprint(archive, filters);
       if (cached.fingerprint === print) {
-        this.sendCached(id, cached, job.request.map === true);
+        this.sendCached(job.request, cached);
         return;
       }
       await this.checkpoint(job);
@@ -164,8 +193,9 @@ export class GraphRunner {
     this.progress(job, 'placing');
     const run = startLayout(build, clustering.clusters, cached ? savedPositions(cached) : undefined);
 
-    const packed = job.request.map === true ? packMap(build, clustering) : packGraph(build, clustering);
+    const packed = this.pack(job.request, build, clustering);
     this.latest = build;
+    this.latestClustering = clustering;
     this.post({ type: 'graph', id, graph: packed.view, cached: false }, packed.transfer);
     const report = (final: boolean): void => {
       const xy = run.positions();
@@ -194,9 +224,11 @@ export class GraphRunner {
     this.post({ type: 'done', id, cached: false });
   }
 
-  private sendCached(id: number, cached: CachedGraph, map: boolean): void {
-    const packed = map ? packMap(cached.build, cached.clustering) : packGraph(cached.build, cached.clustering);
+  private sendCached(request: BuildRequest, cached: CachedGraph): void {
+    const { id } = request;
+    const packed = this.pack(request, cached.build, cached.clustering);
     this.latest = cached.build;
+    this.latestClustering = cached.clustering;
     this.post({ type: 'graph', id, graph: packed.view, cached: true }, packed.transfer);
     const xy = cached.positions.slice();
     this.post({ type: 'positions', id, xy, completed: 0, total: 0, final: true }, [xy.buffer]);

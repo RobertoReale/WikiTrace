@@ -12,6 +12,7 @@
 import type { PageTopic } from '../core/topics';
 import type { GraphCounts, GraphEdge, GraphFilters, GraphNode } from '../graph/build';
 import type { Cluster } from '../graph/clusters';
+import type { FocusCounts, FocusSteps } from '../graph/focus';
 import type { ClusterMap } from '../graph/map';
 
 // ---------------------------------------------------------------------------------------------
@@ -32,6 +33,12 @@ export interface BuildRequest {
    * it would delay every other view's first positions. The build is the same, and so is its cache.
    */
   map?: boolean;
+  /**
+   * Whether this is Focus's build (PLAN.md task 5.5): the graph without its subjects and edges,
+   * which Focus does not draw; it asks for one subject's surroundings at a time (`FocusRequest`).
+   * The build is the same, and so is its cache.
+   */
+  focus?: boolean;
 }
 
 /** Stop the build `id` as soon as possible; the worker answers `cancelled`. */
@@ -53,7 +60,22 @@ export interface ConnectionsRequest {
   node: string;
 }
 
-export type ToGraphWorker = BuildRequest | CancelRequest | ConnectionsRequest;
+/**
+ * One subject and its surroundings in the graph the worker last sent (PLAN.md task 5.5): the
+ * neighbours up to `steps` away, the heaviest up to the limit, placed around it. Answered at once,
+ * like `connections`: choosing the neighbourhood and placing it are the worker's, never the page's
+ * (PLAN.md section 2, invariant 4).
+ */
+export interface FocusRequest {
+  type: 'focus';
+  /** Chosen by the page, increasing, in the sequence of `connections`: the answer carries it. */
+  id: number;
+  /** The subject in the centre. */
+  node: string;
+  steps: FocusSteps;
+}
+
+export type ToGraphWorker = BuildRequest | CancelRequest | ConnectionsRequest | FocusRequest;
 
 // ---------------------------------------------------------------------------------------------
 // Worker to page
@@ -165,4 +187,34 @@ export interface ConnectionsMessage {
   edges: GraphEdge[] | null;
 }
 
-export type FromGraphWorker = ProgressMessage | GraphMessage | PositionsMessage | DoneMessage | CancelledMessage | ErrorMessage | ConnectionsMessage;
+/** A subject's surroundings, as Focus draws them. */
+export interface FocusView {
+  /**
+   * The subjects shown, the one in the centre first and then the heaviest neighbours, and the
+   * edges between them. Their clusters are indices in `graph.clusters`, every cluster of the build.
+   */
+  graph: GraphView;
+  /** Where each subject is drawn, x then y in the order of `graph.nodes`. Transferred. */
+  xy: Float32Array;
+  /** How many steps away each subject is, in the order of `graph.nodes`: 0 for the one in the centre. */
+  rings: Uint8Array;
+  /** The neighbours there are at each distance, and those shown: the rest are hidden by the limit. */
+  found: FocusCounts;
+  shown: FocusCounts;
+  /** Every edge of the subject in the centre, with its reason, in the build's order: what its panel lists. */
+  connections: GraphEdge[];
+  /** The label of each subject at the other end of `connections`, shown or not, by id. */
+  names: Record<string, string>;
+}
+
+/** The answer to a `focus` request. */
+export interface FocusMessage {
+  type: 'focus';
+  id: number;
+  node: string;
+  steps: FocusSteps;
+  /** Null when the worker holds no graph with that subject, as after a restart, or when the subject is not in the graph. */
+  focus: FocusView | null;
+}
+
+export type FromGraphWorker = ProgressMessage | GraphMessage | PositionsMessage | DoneMessage | CancelledMessage | ErrorMessage | ConnectionsMessage | FocusMessage;

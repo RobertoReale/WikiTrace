@@ -2,11 +2,12 @@
 // map and why each of its lines is drawn. Its pages, with links that open them; its visits, with
 // dates; its topic, which the owner can change; and its connections, grouped by type and sorted
 // by weight, each with its reason in a sentence and a button that moves to the subject at the
-// other end.
+// other end. Focus shows the same panel for the subject in its centre (PLAN.md task 5.5).
 //
 // Everything here that came from a page (titles, tags) is written as text, through Preact, never
 // as markup (PLAN.md section 2, invariant 11).
 
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { ReasonPart } from '../../core/reasons';
 import { DEFAULT_SITES } from '../../core/sites';
@@ -31,7 +32,10 @@ export interface SubjectPanelProps {
   pinned: boolean;
   /** Moves to the subject `id`. */
   onMove: (id: string) => void;
-  onClose: () => void;
+  /** Closes the panel; without it the panel has no close button, as in Focus, where it is always open. */
+  onClose?: () => void;
+  /** Links to the subject elsewhere, under its visits count: to Focus from Explore, to Explore from Focus. */
+  actions?: ComponentChildren;
   /** The owner chose `topic` for the subject, or gave the choice back to WikiTrace (undefined). */
   onTopic: (topic: TopicId | undefined) => Promise<void>;
   onUnpin: () => void;
@@ -147,7 +151,7 @@ function Connections({ state, onMove }: { state: ConnectionsState; onMove: (id: 
   );
 }
 
-export function SubjectPanel({ node, connections, pinned, onMove, onClose, onTopic, onUnpin }: SubjectPanelProps) {
+export function SubjectPanel({ node, connections, pinned, onMove, onClose, actions, onTopic, onUnpin }: SubjectPanelProps) {
   const [data, setData] = useState<SubjectData | undefined>(undefined);
   const [failed, setFailed] = useState<string | undefined>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -188,9 +192,11 @@ export function SubjectPanel({ node, connections, pinned, onMove, onClose, onTop
         <h2 id="panel-title" tabIndex={-1} ref={heading}>
           {node.label}
         </h2>
-        <button type="button" class="btn-secondary panel-close" aria-label="Close the panel" onClick={onClose}>
-          ×
-        </button>
+        {onClose && (
+          <button type="button" class="btn-secondary panel-close" aria-label="Close the panel" onClick={onClose}>
+            ×
+          </button>
+        )}
       </header>
       <p class="panel-note">
         {`${plural(node.visits, 'visit', 'visits')} · ${node.sites.map(siteName).join(', ')}`}
@@ -203,6 +209,7 @@ export function SubjectPanel({ node, connections, pinned, onMove, onClose, onTop
           </>
         )}
       </p>
+      {actions !== undefined && <p class="panel-actions">{actions}</p>}
       {failed !== undefined && <p class="panel-error" role="alert">{`The archive could not be read: ${failed}`}</p>}
 
       <section class="panel-section" aria-labelledby="panel-pages">

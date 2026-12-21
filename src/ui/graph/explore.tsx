@@ -28,6 +28,8 @@
 //
 // The Map opens Explore limited to one cluster (task 5.4): a filter like the others, in the
 // address, which the camera frames once the layout is done.
+//
+// A subject's panel opens Focus on it (task 5.5, focus.tsx).
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TopicId } from '../../core/types';
@@ -37,7 +39,7 @@ import { archive } from '../archive';
 import { EmptyState } from '../empty';
 import { hrefOf } from '../router';
 import { theme } from '../theme';
-import { exploreHash, stateOfHash } from './address';
+import { DEFAULT_STEPS, exploreHash, focusHash, stateOfHash } from './address';
 import type { GraphHandlers } from './client';
 import { GraphClient } from './client';
 import { groupConnections } from './connections';
@@ -358,6 +360,8 @@ export function ExploreView() {
   // The address can name other filters or another subject: Back, Forward, or a link.
   useEffect(() => {
     const follow = (): void => {
+      // Leaving the tab, as by the panel's link to Focus: the address is the next view's, not to be rewritten.
+      if (!location.hash.startsWith(hrefOf('explore'))) return;
       const state = stateOfHash(location.hash);
       if (!sameFilters(state.filters, filtering.current)) applyFilters(state.filters, true);
       const id = state.subject;
@@ -499,6 +503,7 @@ export function ExploreView() {
             pinned={renderer.current?.isPinned(node.id) ?? false}
             onMove={(id) => { choose(id, true); }}
             onClose={() => { choose(undefined); }}
+            actions={<a class="btn-link" href={focusHash({ subject: node.id, steps: DEFAULT_STEPS })}>Focus on its surroundings</a>}
             onTopic={(topic) => changeTopic(node, topic)}
             onUnpin={() => { unpin(node.id); }}
           />

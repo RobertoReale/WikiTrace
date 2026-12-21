@@ -25,6 +25,7 @@ const BUILT = new Map<string, (page: Page) => Promise<void>>([
   ['map', (page) => expect(page.getByRole('heading', { level: 3, name: 'Nothing to map yet' })).toBeVisible()],
   ['import', (page) => expect(page.locator('main').getByRole('button').first()).toBeVisible()],
   ['explore', (page) => expect(page.getByRole('heading', { level: 3, name: 'Nothing to draw yet' })).toBeVisible()],
+  ['focus', (page) => expect(page.getByRole('heading', { level: 3, name: 'Nothing to draw yet' })).toBeVisible()],
 ]);
 
 const ENTROPIA = 'https://it.wikipedia.org/wiki/Entropia';

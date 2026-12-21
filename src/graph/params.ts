@@ -147,3 +147,25 @@ export const MAP_PARAMS: Readonly<MapParams> = Object.freeze({
   apartMinWidth: 640,
   margin: 16,
 });
+
+/**
+ * Focus's constants (`src/graph/focus.ts`, PLAN.md task 5.5). Distances are in the layout's own
+ * units, which the renderer scales to the canvas.
+ */
+export interface FocusParams {
+  /** The most subjects drawn, the one in the centre included (BRIEF.md section 11): the heaviest neighbours are kept. */
+  maxSubjects: number;
+  /** The space given to each subject along its ring. */
+  spacing: number;
+  /** The least radius of the ring one step away. */
+  firstRadius: number;
+  /** The least distance from the ring one step away to the ring two steps away. */
+  ringGap: number;
+}
+
+export const FOCUS_PARAMS: Readonly<FocusParams> = Object.freeze({
+  maxSubjects: 150,
+  spacing: 1,
+  firstRadius: 4,
+  ringGap: 4,
+});
