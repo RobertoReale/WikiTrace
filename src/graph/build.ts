@@ -271,9 +271,9 @@ function groupSubjects(entries: readonly PageEntry[]): { ids: string[]; members:
  * A subject's name: the site's own title when enrichment read one; for a Wikipedia article, the
  * article's title in its key, since the tab's title may be a view of it (`Continuità uniforme:
  * differenze tra le versioni`, or a picture's caption in the media viewer); otherwise the tab's
- * title without the site's name.
+ * title without the site's name. The Library names its pages the same way.
  */
-function subjectLabel({ page, facts }: PageEntry): string {
+export function subjectLabel({ page, facts }: { page: Page; facts: Pick<Facts, 'title'> | undefined }): string {
   if (facts?.title !== undefined) return facts.title;
   if (page.site === 'wikipedia' && page.kind === 'article') {
     const title = /^wiki:[^:]+:(.+)$/u.exec(page.key)?.[1];

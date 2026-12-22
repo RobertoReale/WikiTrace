@@ -469,7 +469,27 @@ subject, a connection in the panel or a name in the list of the subjects shown m
 new entry of the history: Back, the browser's or the view's own, which names the subject it
 returns to, goes back through the subjects seen. The subject and the steps are in the address
 (`#/focus?subject=Q11&steps=1`): a subject's panel in Explore opens Focus on it with "Focus on its
-surroundings", and the Library and the popup will link to it the same way.
+surroundings", and the popup will link to it the same way.
+
+The Library (`src/ui/library/`, BRIEF.md section 11) lists every page of the archive in a
+virtualised table: only the rows in view and a few around them are in the page, never more than
+90 (`window.ts`), at a fixed row height, with spacer rows for the rest. Each page's row is made
+once per read of the archive (`rows.ts`), with its title, description and tags folded without
+accents or capitals, so a key press in the search only filters rows already sorted; on `large`
+a key press shows its results in some 20 ms against the 150 ms budget. A row's title is the
+graph's name for the page, and its topic the choice of steps 1 to 4 of BRIEF.md section 9, so an
+override shows at once; failing those, the topic the last graph built found from the page's
+neighbours (the cached `pageTopics`), else unsorted. Filters: site, topic, a period (pages with a
+visit between two days, through the visits' index on time) and "Show other pages", for the pages
+that are not articles. The owner selects rows and gives them a topic or takes it away
+(`setSubjectTopic`), removes them with Undo (`removePage` and `undoRemove`, so an import skips
+the visits they had), opens a page's subject in Explore with "Show in graph", and adds pages by
+pasting addresses (`add.ts`): each page the archive lacks gets one visit now with the source
+`manual`, through `recordVisits`; a page already there is left as it is, and the lines that name
+no tracked page are listed and left in the box. Everything works from the keyboard: `/` goes to
+the search; in the table the arrows, Page Up, Page Down, Home and End move between rows, Space
+selects, Ctrl+A selects every row shown, Delete removes, Escape clears the selection, Tab reaches
+the controls of the row in focus, and Ctrl+Z undoes the last removal while its message is shown.
 
 Technical decisions are logged in `docs/decisions.md`.
 

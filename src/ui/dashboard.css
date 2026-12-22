@@ -1049,3 +1049,229 @@ a.btn-secondary {
   padding: 0;
   list-style: none;
 }
+
+/* ─── Library ────────────────────────────────────────────────────────────── */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.library {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+
+.library-filters,
+.library-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.library-filters label,
+.library-actions label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--text2);
+}
+
+.library-search {
+  flex: 1 1 22em;
+  min-width: 14em;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+  color: var(--text);
+  font: inherit;
+}
+
+.library-filters select,
+.library-filters input[type='date'],
+.library-actions select {
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+  color: var(--text);
+  font: inherit;
+}
+
+.library-count {
+  color: var(--text2);
+}
+
+.library-selected {
+  min-width: 10em;
+  color: var(--text2);
+}
+
+/* The table scrolls inside its own box, which the virtualised rows are measured against (window.ts). */
+.library-scroll {
+  height: max(320px, calc(100vh - 330px));
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+}
+
+.library-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+
+.library-col-check {
+  width: 36px;
+}
+
+.library-col-site {
+  width: 9em;
+}
+
+.library-col-topic {
+  width: 13em;
+}
+
+.library-col-visits {
+  width: 5.5em;
+}
+
+.library-col-last {
+  width: 8em;
+}
+
+.library-col-graph {
+  width: 9em;
+}
+
+.library-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  height: 34px;
+  padding: 0 8px;
+  background: var(--bg2);
+  color: var(--text2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.library-sort {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Every row is exactly ROW_HEIGHT (48 px, window.ts) tall: the spacers stand for rows not made by that height. */
+.library-row {
+  height: 48px;
+}
+
+.library-row th,
+.library-row td {
+  height: 48px;
+  padding: 0 8px;
+  border-bottom: 1px solid var(--border);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  font-weight: normal;
+}
+
+.library-row:focus-visible {
+  outline-offset: -2px;
+}
+
+.library-row.is-selected {
+  background: var(--bg2);
+}
+
+.library-title a {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.library-title a:hover {
+  text-decoration: underline;
+}
+
+.library-description {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text3);
+  font-size: 12px;
+}
+
+.library-yours {
+  color: var(--accent-text);
+}
+
+.library-row .library-visits {
+  text-align: right;
+}
+
+.library-spacer td {
+  padding: 0;
+  border: 0;
+}
+
+.library-add summary {
+  cursor: pointer;
+  color: var(--text2);
+}
+
+.library-add form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.library-add-field {
+  display: flex;
+  flex: 1 1 30em;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--text2);
+}
+
+.library-add-field textarea {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+  color: var(--text);
+  font: inherit;
+}
+
+.library-add-report {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.library-unrecognised {
+  padding-left: 1.5em;
+  color: var(--danger-text);
+  word-break: break-all;
+}

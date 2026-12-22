@@ -6,13 +6,13 @@ import { EmptyState } from './empty';
 import { ExploreView } from './graph/explore';
 import { FocusView } from './graph/focus';
 import { ImportView } from './import/view';
+import { LibraryView } from './library/view';
 import { MapView } from './map/view';
 import { TABS, type TabId } from './router';
 
 /** What each tab not built yet will do. */
 export const NOT_BUILT: Partial<Record<TabId, string>> = {
   trails: 'Your reading sessions, each drawn as the tree of what led to what.',
-  library: 'Every page in a table you can search, sort and filter.',
   reading: 'The pages you saved to read later.',
   settings: 'Sites, pause, online lookups, backup, sync and deletion.',
 };
@@ -36,7 +36,7 @@ export const VIEWS: Views = {
   explore: ExploreView,
   focus: FocusView,
   trails: placeholder('trails'),
-  library: placeholder('library'),
+  library: LibraryView,
   reading: placeholder('reading'),
   import: ImportView,
   settings: placeholder('settings'),
