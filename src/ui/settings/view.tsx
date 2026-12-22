@@ -2,7 +2,8 @@
 // the switch of each site, and the sites the owner added, which can be added here as in the popup
 // and removed. Removing a site asks whether its pages go too; either way Undo puts things back.
 // Task 6.5 added online lookups and what each sends (lookups.tsx), backup (backup.tsx) and "Delete
-// everything" (delete.tsx). The theme is chosen in the header, over every view. Sync is task 6.6.
+// everything" (delete.tsx). The theme is chosen in the header, over every view. Task 6.6 added
+// sync (sync.tsx).
 
 import { useState } from 'preact/hooks';
 import type { Tracking } from '../../core/navigation';
@@ -16,6 +17,7 @@ import { showToast } from '../toasts';
 import { BackupSection } from './backup';
 import { DeleteSection } from './delete';
 import { LookupsSection } from './lookups';
+import { SyncSection } from './sync';
 
 function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
@@ -219,7 +221,7 @@ export function SettingsView() {
       </section>
       <LookupsSection settings={tracking.settings} />
       <BackupSection />
-      <p class="muted">Sync between your browsers comes with a later version of WikiTrace 2.</p>
+      <SyncSection />
       <DeleteSection />
     </div>
   );

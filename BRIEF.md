@@ -199,7 +199,7 @@ Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 | `removed` | `key` | when the owner removed the page |
 | `reading` | `key` | title, url, category, `savedAt`, `readAt?` and `unreadAt?` (marked by hand) |
 | `derived` | name | cached graph: positions, cluster ids and names |
-| `meta` | name | schema version, settings, import cursors, last sync, last backup, the enrichment queue's state, concept matches by text |
+| `meta` | name | schema version, settings, import cursors, sync's token, passphrase and Gist (a record of their own, never exported) and how the last sync went, last backup, the enrichment queue's state, concept matches by text |
 
 `visitCount`, `firstVisit` and `lastVisit` are derived from `visits` in the same transaction.
 
@@ -465,8 +465,11 @@ Opening and closing the graph 20 times must not grow the heap by more than 20 %.
 - **Sync (GitHub Gist):** pull, merge, push. It now carries a browsing history, and a secret
   Gist is readable by anyone with the link, so the content is **always encrypted** with a
   passphrase (PBKDF2-SHA-256, AES-GCM through WebCrypto) after gzip. It is split into files
-  below 900 kB, and `truncated` is handled. The token and passphrase stay on the device and are
-  never exported or logged. v1's Gist is left untouched.
+  below 900 kB, and `truncated` is handled. A manifest, written last, names the parts with their
+  size and hash, so a push stopped half-way is never read as whole; if another device pushed
+  between this one's pull and its push, sync merges again before it writes the manifest. Nothing
+  is pushed when the Gist already holds the archive. The token and passphrase stay on the device
+  and are never exported or logged. v1's Gist is left untouched.
 
 ## 14. Privacy and permissions
 

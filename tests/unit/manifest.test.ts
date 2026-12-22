@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { extensionIdFromKey, manifestFor } from '../../scripts/manifest.mjs';
+import { SYNC_PERMISSIONS } from '../../src/background/sync';
 import { ENRICH_PERMISSIONS } from '../../src/enrich/http';
 import { READER_MATCHES } from '../../src/enrich/tab-page';
 
@@ -36,12 +37,13 @@ describe('manifestFor', () => {
     }
   });
 
-  it('asks only for the permissions live tracking, the history import and its top-up need, and the hosts enrichment may ask: each later task adds its own', () => {
+  it('asks only for the permissions live tracking, the history import and its top-up need, the hosts enrichment may ask, and GitHub for sync: each later task adds its own', () => {
     for (const browser of ['chrome', 'firefox'] as const) {
       const manifest = manifestFor(source, browser, '2.0.0');
       expect(manifest['permissions']).toEqual(['webNavigation', 'tabs', 'storage', 'unlimitedStorage', 'history', 'alarms']);
-      // The same hosts as the allow-list of src/enrich/http.ts, and no other.
-      expect(manifest['host_permissions']).toEqual([...ENRICH_PERMISSIONS]);
+      // The same hosts as the allow-list of src/enrich/http.ts and sync's (BRIEF.md section 14), and no other.
+      expect(manifest['host_permissions']).toEqual([...ENRICH_PERMISSIONS, ...SYNC_PERMISSIONS]);
+      expect(SYNC_PERMISSIONS).toEqual(['https://api.github.com/*', 'https://gist.githubusercontent.com/*']);
       expect(ENRICH_PERMISSIONS).toEqual([
         'https://*.wikipedia.org/*',
         'https://www.wikidata.org/*',

@@ -1,5 +1,6 @@
 // Only the listed files may call `fetch` (AGENT-RULES.md; PLAN.md section 2, invariants 8 and 9):
-// every request then goes through the allow-list and the queue's manners. Comments count too, so
+// every lookup then goes through the allow-list and the queue's manners, and sync only to GitHub,
+// with the archive sealed (tests/unit/sync.test.ts). Comments count too, so
 // that a call cannot hide behind one; prose names the function without parentheses.
 
 import { readdirSync, readFileSync } from 'node:fs';
@@ -12,6 +13,7 @@ const src = join(root, 'src');
 /** The files that may call `fetch`, and why. */
 const ALLOWED: Record<string, string> = {
   'src/enrich/http.ts': 'enrichment, behind the allow-list',
+  'src/background/sync.ts': 'sync: api.github.com, and gist.githubusercontent.com for a file the API cut short',
 };
 
 /** A call of `fetch`, under any receiver, or the global function taken by name. */
