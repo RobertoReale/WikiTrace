@@ -38,21 +38,22 @@ describe('ownName', () => {
 });
 
 describe('setClusterName', () => {
-  it('saves the name as the override of the cluster\'s id, and takes it away again', async () => {
+  it('saves the name as the override of the cluster\'s id, dated, and takes it away again, keeping when', async () => {
     const db = await freshDb();
-    await setClusterName(db, 'cluster:Q1', 'Fisica');
-    expect(await overrides(db)).toEqual([{ key: 'cluster:Q1', name: 'Fisica' }]);
-    await setClusterName(db, 'cluster:Q1', 'Termodinamica');
-    expect(await overrides(db)).toEqual([{ key: 'cluster:Q1', name: 'Termodinamica' }]);
-    await setClusterName(db, 'cluster:Q1', undefined);
-    expect(await overrides(db)).toEqual([]);
+    await setClusterName(db, 'cluster:Q1', 'Fisica', 1000);
+    expect(await overrides(db)).toEqual([{ key: 'cluster:Q1', name: 'Fisica', at: 1000 }]);
+    await setClusterName(db, 'cluster:Q1', 'Termodinamica', 2000);
+    expect(await overrides(db)).toEqual([{ key: 'cluster:Q1', name: 'Termodinamica', at: 2000 }]);
+    // Kept with its time, so that merging an older backup does not bring the name back.
+    await setClusterName(db, 'cluster:Q1', undefined, 3000);
+    expect(await overrides(db)).toEqual([{ key: 'cluster:Q1', at: 3000 }]);
   });
 
   it('leaves alone what else the record holds', async () => {
     const db = await freshDb();
     await write(db, ['overrides'], (tx) => tx.objectStore('overrides').put({ key: 'cluster:Q1', category: 'Fisica v1' }));
-    await setClusterName(db, 'cluster:Q1', 'Fisica');
-    await setClusterName(db, 'cluster:Q1', undefined);
-    expect(await overrides(db)).toEqual([{ key: 'cluster:Q1', category: 'Fisica v1' }]);
+    await setClusterName(db, 'cluster:Q1', 'Fisica', 1000);
+    await setClusterName(db, 'cluster:Q1', undefined, 2000);
+    expect(await overrides(db)).toEqual([{ key: 'cluster:Q1', category: 'Fisica v1', at: 2000 }]);
   });
 });

@@ -301,6 +301,8 @@ export class GraphRenderer {
   private readonly clusterNames: boolean;
   /** The subject marked by `highlight`, if any. */
   private highlighted: string | undefined;
+  /** The theme drawn, whose background a picture of the graph is painted on (`toPng`). */
+  private theme: Theme;
 
   /**
    * Draws `view` at the positions `xy` (x then y of each node, in the order of `view.nodes`) inside
@@ -333,6 +335,7 @@ export class GraphRenderer {
     options: RendererOptions,
   ) {
     this.clusterNames = options.clusterNames ?? true;
+    this.theme = theme;
     this.view = view;
     this.xy = xy;
     this.edgeKeys = edgeKeysOf(view);
@@ -695,7 +698,54 @@ export class GraphRenderer {
   }
 
   setTheme(theme: Theme): void {
+    this.theme = theme;
     if (!this.killed) this.sigma.setStyles(stylesOf(PALETTES[theme]));
+  }
+
+  /**
+   * The graph as it is drawn now, as a PNG (BRIEF.md section 11, PLAN.md task 6.5): the theme's
+   * background, sigma's canvases, and the clusters' names as the page shows them. Sigma's WebGL
+   * canvas keeps no drawing buffer between frames, so a frame is drawn here and copied in the same
+   * task, before the browser shows it and clears the buffer.
+   */
+  toPng(): Promise<Blob> {
+    if (this.killed || this.lost || this.held) return Promise.reject(new Error('the graph is not drawn'));
+    const palette = PALETTES[this.theme];
+    const scale = window.devicePixelRatio || 1;
+    const { width, height } = this.sigma.getDimensions();
+    const picture = document.createElement('canvas');
+    picture.width = Math.max(1, Math.round(width * scale));
+    picture.height = Math.max(1, Math.round(height * scale));
+    const context = picture.getContext('2d');
+    if (!context) return Promise.reject(new Error('this browser gave no canvas to draw on'));
+    context.fillStyle = palette.background;
+    context.fillRect(0, 0, picture.width, picture.height);
+    // A frame of what is drawn now, with nothing indexed again.
+    this.sigma.refresh({ partialGraph: { nodes: [], edges: [] }, skipIndexation: true });
+    for (const canvas of this.container.querySelectorAll('canvas')) {
+      if (getComputedStyle(canvas).display !== 'none') context.drawImage(canvas, 0, 0, picture.width, picture.height);
+    }
+    const ratio = this.sigma.getCamera().ratio;
+    const names = this.clusterNames && ratio >= CLUSTER_NAMES_FROM_RATIO ? this.placedNames() : [];
+    const style = this.spans[0] ? getComputedStyle(this.spans[0]) : undefined;
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    context.lineJoin = 'round';
+    for (const name of names) {
+      // Titles of pages, drawn as text on a canvas: never markup (PLAN.md section 2, invariant 11).
+      context.font = `${style?.fontWeight ?? '600'} ${String(name.fontSize * scale)}px ${style?.fontFamily ?? 'sans-serif'}`;
+      context.lineWidth = 4 * scale;
+      context.strokeStyle = palette.background;
+      context.strokeText(name.text, name.x * scale, name.y * scale);
+      context.fillStyle = palette.label;
+      context.fillText(name.text, name.x * scale, name.y * scale);
+    }
+    return new Promise((resolve, reject) => {
+      picture.toBlob((blob) => {
+        if (blob) resolve(blob);
+        else reject(new Error('the picture could not be encoded'));
+      }, 'image/png');
+    });
   }
 
   /**

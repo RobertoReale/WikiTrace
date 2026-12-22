@@ -113,21 +113,26 @@ describe('the subject in the archive', () => {
 
   it('writes the owner\'s topic on every page of the subject, keeps what else an override holds, and takes it away again', async () => {
     const db = await stored();
-    await setSubjectTopic(db, keys, 'history');
+    await setSubjectTopic(db, keys, 'history', 1000);
     const overrides = (): Promise<Override[]> => read(db, ['overrides'], (tx) => tx.objectStore('overrides').getAll());
     expect(await overrides()).toEqual([
-      { key: 'treccani:entropia', topic: 'history' },
-      { key: 'wiki:en:Entropy', category: 'fisica', topic: 'history' },
-      { key: 'wiki:it:Entropia', topic: 'history' },
+      { key: 'treccani:entropia', topic: 'history', at: 1000 },
+      { key: 'wiki:en:Entropy', category: 'fisica', topic: 'history', at: 1000 },
+      { key: 'wiki:it:Entropia', topic: 'history', at: 1000 },
     ]);
     expect((await loadSubject(db, keys)).override).toBe('history');
     expect((await loadSubject(db, keys.slice(0, 1))).override).toBe('history');
 
-    await setSubjectTopic(db, keys.slice(1), 'science');
+    await setSubjectTopic(db, keys.slice(1), 'science', 2000);
     expect((await loadSubject(db, keys)).override).toBe('mixed');
 
-    await setSubjectTopic(db, keys, undefined);
-    expect(await overrides()).toEqual([{ key: 'wiki:en:Entropy', category: 'fisica' }]);
+    // Taken away, each record keeps when, so that merging an older backup does not bring the topic back.
+    await setSubjectTopic(db, keys, undefined, 3000);
+    expect(await overrides()).toEqual([
+      { key: 'treccani:entropia', at: 3000 },
+      { key: 'wiki:en:Entropy', category: 'fisica', at: 3000 },
+      { key: 'wiki:it:Entropia', at: 3000 },
+    ]);
     expect((await loadSubject(db, keys)).override).toBeUndefined();
   });
 });

@@ -1,10 +1,13 @@
 // The only writer of visits (BRIEF.md section 4). Live tracking and every importer call
 // `recordVisits`; the owner's removals and enrichment's redirects go through `removePage` and
-// `mergePages`. Each call is one transaction, so a batch is all or nothing and two writers at
-// once never lose a visit: IndexedDB runs overlapping read-write transactions one after the other.
+// `mergePages`; a backup is merged in by `mergeArchive`, and "Delete everything" is
+// `deleteEverything` (PLAN.md task 6.5). Each call is one transaction, so a batch is all or
+// nothing and two writers at once never lose a visit: IndexedDB runs overlapping read-write
+// transactions one after the other.
 
-import type { IDBPTransaction, StoreNames } from 'idb';
+import type { IDBPObjectStore, IDBPTransaction, StoreNames } from 'idb';
 import { identifyKey, identifyPage, type PageIdentity } from '../core/keys';
+import { canonical, mergeRecords, type Records } from '../core/merge';
 import type { CustomSite } from '../core/sites';
 import type { Page, Removed, Visit } from '../core/types';
 import {
@@ -23,7 +26,8 @@ import {
   type VisitPlan,
 } from '../core/visits';
 import { read, write, type ArchiveDb } from './index';
-import type { WikiTraceSchema } from './schema';
+import { SCHEMA_VERSION_META, STORE_NAMES, type WikiTraceSchema } from './schema';
+import { CUSTOM_SITES_META, parseCustomSites } from './sites';
 
 export type { RecordCounts, VisitInput } from '../core/visits';
 
@@ -224,6 +228,153 @@ export async function mergePages(db: ArchiveDb, alias: string, key: string, opti
       if (!targetEntry) await tx.objectStore('reading').put({ ...aliasEntry, key: target });
       await tx.objectStore('reading').delete(alias);
     }
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// Backups and deletion (PLAN.md task 6.5)
+
+/** The stores a backup's records live in: the custom sites are a record of `meta`. */
+export const RECORDS_STORES = ['pages', 'visits', 'aliases', 'overrides', 'removed', 'reading', 'meta'] as const;
+
+function withoutId(visit: Visit): Visit {
+  const copy = { ...visit };
+  delete copy.id;
+  return copy;
+}
+
+/**
+ * Every record a backup carries, as one transaction sees them, visits with their ids. Each list
+ * is in the order of its key, visits by page then time, as `mergeRecords` gives them: the same
+ * archive is the same file.
+ */
+async function loadAll(tx: ReadTx): Promise<{ records: Records; visits: Visit[] }> {
+  const [pages, visits, aliases, overrides, removed, reading, sites] = await Promise.all([
+    tx.objectStore('pages').getAll(),
+    tx.objectStore('visits').index('page-time').getAll(),
+    tx.objectStore('aliases').getAll(),
+    tx.objectStore('overrides').getAll(),
+    tx.objectStore('removed').getAll(),
+    tx.objectStore('reading').getAll(),
+    tx.objectStore('meta').get(CUSTOM_SITES_META),
+  ]);
+  return { records: { pages, visits: visits.map(withoutId), aliases, overrides, removed, reading, sites: parseCustomSites(sites?.value) }, visits };
+}
+
+/** Every record a backup carries, as one transaction sees them; visits without their ids. Needs `RECORDS_STORES`. */
+export async function loadRecords(tx: ReadTx): Promise<Records> {
+  return (await loadAll(tx)).records;
+}
+
+/** How many pages and visits the archive held before a merge, and holds after it. */
+export interface MergeReport {
+  pages: { before: number; after: number };
+  visits: { before: number; after: number };
+}
+
+/** Puts what changed and deletes what is gone, comparing records by their text. */
+async function replaceRecords<T>(
+  store: { put(value: T): Promise<unknown>; delete(key: string): Promise<unknown> },
+  before: readonly T[],
+  after: readonly T[],
+  keyOf: (record: T) => string,
+): Promise<void> {
+  const old = new Map(before.map((record) => [keyOf(record), canonical(record)]));
+  const kept = new Set(after.map(keyOf));
+  await Promise.all([
+    ...[...old.keys()].filter((key) => !kept.has(key)).map((key) => store.delete(key)),
+    ...after.filter((record) => old.get(keyOf(record)) !== canonical(record)).map((record) => store.put(record)),
+  ]);
+}
+
+/** The `meta` store inside `mergeArchive`'s transaction. */
+export type MetaStore = IDBPObjectStore<WikiTraceSchema, ArrayLike<StoreNames<WikiTraceSchema>>, 'meta', 'readwrite'>;
+
+/**
+ * Merges records into the archive in one transaction (`mergeRecords`, src/core/merge.ts): a
+ * backup's, and in task 6.6 another device's. Merging the same records again changes nothing.
+ * Only what changed is written; a visit keeps its id when its page and time stay. `alsoMeta`
+ * writes `meta` records in the same transaction, so that no reader sees the records without
+ * them: an import's settings, which may turn online lookups off before any page is there to
+ * look up.
+ */
+export async function mergeArchive(
+  db: ArchiveDb,
+  incoming: Readonly<Records>,
+  alsoMeta?: (meta: MetaStore, report: MergeReport) => Promise<void>,
+): Promise<MergeReport> {
+  return write(db, RECORDS_STORES, async (tx) => {
+    const { records: current, visits: stored } = await loadAll(tx);
+    const merged = mergeRecords(current, incoming);
+
+    const slot = (visit: Visit): string => `${visit.page}\n${String(visit.time)}`;
+    const bySlot = new Map(stored.map((visit) => [slot(visit), visit]));
+    const kept = new Set<number>();
+    const put: Visit[] = [];
+    for (const visit of merged.visits) {
+      const before = bySlot.get(slot(visit));
+      if (before?.id === undefined) {
+        put.push(visit);
+        continue;
+      }
+      kept.add(before.id);
+      if (canonical(withoutId(before)) !== canonical(visit)) put.push({ ...visit, id: before.id });
+    }
+    const deleted = stored.flatMap((visit) => (visit.id === undefined || kept.has(visit.id) ? [] : [visit.id]));
+    const pagesBefore = new Map(current.pages.map((page) => [page.key, page]));
+    const pagesAfter = new Set(merged.pages.map((page) => page.key));
+    await apply(tx, deleted, put, merged.pages.filter((page) => !samePage(pagesBefore.get(page.key), page)));
+    await Promise.all([...pagesBefore.keys()].filter((key) => !pagesAfter.has(key)).map((key) => tx.objectStore('pages').delete(key)));
+
+    await replaceRecords(tx.objectStore('aliases'), current.aliases, merged.aliases, (record) => record.alias);
+    await replaceRecords(tx.objectStore('overrides'), current.overrides, merged.overrides, (record) => record.key);
+    await replaceRecords(tx.objectStore('removed'), current.removed, merged.removed, (record) => record.key);
+    await replaceRecords(tx.objectStore('reading'), current.reading, merged.reading, (record) => record.key);
+
+    // The archive's sites keep their order, which decides between a site and its subdomain; new
+    // ones follow in the order the records gave them.
+    const hosts = new Set(current.sites.map((site) => site.host));
+    const added: CustomSite[] = [];
+    for (const { host } of [...incoming.sites, ...merged.sites]) {
+      if (hosts.has(host)) continue;
+      hosts.add(host);
+      added.push({ host });
+    }
+    if (added.length > 0) await tx.objectStore('meta').put({ name: CUSTOM_SITES_META, value: [...current.sites, ...added] });
+
+    const report: MergeReport = {
+      pages: { before: current.pages.length, after: merged.pages.length },
+      visits: { before: stored.length, after: merged.visits.length },
+    };
+    await alsoMeta?.(tx.objectStore('meta'), report);
+    return report;
+  });
+}
+
+/**
+ * The `meta` records "Delete everything" keeps, none of which holds anything of the history: the
+ * schema's version; version 1's migration mark (`V1_MIGRATION_META` in src/import/v1.ts), without
+ * which the next start would import again version 1's data, which the browser keeps apart; and
+ * each host's lane of the enrichment queue (`hostMeta` in src/background/queue.ts), whose spacing
+ * and waits a server asked for must hold whatever the archive holds (PLAN.md section 2, invariant 9).
+ */
+export function keptByDeletion(name: string): boolean {
+  return name === SCHEMA_VERSION_META || name === 'v1Migration' || name.startsWith('enrich-host:');
+}
+
+/**
+ * "Delete everything": every store emptied in one transaction, pages, visits, the owner's choices,
+ * enrichment, the graph's cache, the settings and the custom sites, except the few `meta` records
+ * `keptByDeletion` names. The archive is then as on the first day.
+ */
+export async function deleteEverything(db: ArchiveDb): Promise<void> {
+  await write(db, STORE_NAMES, async (tx) => {
+    const meta = tx.objectStore('meta');
+    const names = await meta.getAllKeys();
+    await Promise.all([
+      ...STORE_NAMES.filter((name) => name !== 'meta').map((name) => tx.objectStore(name).clear()),
+      ...names.filter((name) => !keptByDeletion(name)).map((name) => meta.delete(name)),
+    ]);
   });
 }
 

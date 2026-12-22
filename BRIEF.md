@@ -195,11 +195,11 @@ Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 | `aliases` | alias key | the canonical key it resolves to |
 | `facts` | `key` | enrichment: `qid?`, `description?`, `title?` and `work?` (as Treccani or Il Post write them), `rawTopics`, `categories`, `tags`, `concepts`, `linkHashes`, `titleHashes`, `linksCursor?` (a fetch of the links still under way), `status`, `fetchedAt`, `version` |
 | `jobs` | `key` + step | enrichment queue: `state`, `attempts`, `notBefore`, `host`, `lastVisit`, `version` |
-| `overrides` | `key` | the owner's topic for a page; the owner's name for a cluster |
+| `overrides` | `key` | the owner's topic for a page; the owner's name for a cluster; `at?`, when the owner last changed it (a record whose choice was taken away is kept with its `at`, so a merge does not bring the choice back) |
 | `removed` | `key` | when the owner removed the page |
 | `reading` | `key` | title, url, category, `savedAt`, `readAt?` and `unreadAt?` (marked by hand) |
 | `derived` | name | cached graph: positions, cluster ids and names |
-| `meta` | name | schema version, settings, import cursors, last sync, the enrichment queue's state, concept matches by text |
+| `meta` | name | schema version, settings, import cursors, last sync, last backup, the enrichment queue's state, concept matches by text |
 
 `visitCount`, `firstVisit` and `lastVisit` are derived from `visits` in the same transaction.
 

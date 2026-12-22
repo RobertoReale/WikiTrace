@@ -151,7 +151,11 @@ export interface Job {
   error?: string;
 }
 
-/** Store `overrides`, keyed by `key`: the owner's topic for a page, or name for a cluster. */
+/**
+ * Store `overrides`, keyed by `key`: the owner's topic for a page, or name for a cluster. A record
+ * with neither `topic`, `name` nor `category` says the owner took their choice away at `at`: it is
+ * kept, so that a merge with an older copy does not bring the choice back (src/core/merge.ts).
+ */
 export interface Override {
   key: string;
   topic?: TopicId;
@@ -161,6 +165,11 @@ export interface Override {
    * topics; when it does, it is `topic` instead.
    */
   category?: string;
+  /**
+   * When the owner last changed the record. A merge keeps the newest record (BRIEF.md section
+   * 13); one without a time (version 1's, or saved before task 6.5) counts as the oldest.
+   */
+  at?: number;
 }
 
 /** Store `removed`, keyed by `key`: when the owner removed the page. */

@@ -41,9 +41,11 @@ import type { TopicId } from '../../core/types';
 import type { GraphCounts } from '../../graph/build';
 import type { GraphStage, GraphView, GraphViewNode } from '../../worker/protocol';
 import { archive } from '../archive';
+import { dayStamp, saveFile } from '../download';
 import { EmptyState } from '../empty';
 import { hrefOf } from '../router';
 import { theme } from '../theme';
+import { showToast } from '../toasts';
 import { DEFAULT_STEPS, exploreHash, focusHash, stateOfHash } from './address';
 import type { GraphHandlers } from './client';
 import { GraphClient } from './client';
@@ -567,6 +569,23 @@ export function ExploreView() {
               Fit
             </button>
           </div>
+        )}
+        {status.kind === 'drawn' && (
+          <button
+            type="button"
+            class="btn-secondary graph-save"
+            onClick={() => {
+              // The picture is what the view shows: the filters, the camera and the clusters' names.
+              renderer.current
+                ?.toPng()
+                .then((blob) => { saveFile(blob, `wikitrace-graph-${dayStamp(Date.now())}.png`); })
+                .catch((error: unknown) => {
+                  showToast(`The picture could not be made: ${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
+                });
+            }}
+          >
+            Save as PNG
+          </button>
         )}
       </div>
       {caps !== '' && <p class="graph-caps">{caps}</p>}

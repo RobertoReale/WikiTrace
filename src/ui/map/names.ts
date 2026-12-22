@@ -20,14 +20,17 @@ export function ownName(typed: string, automatic: string): string | undefined {
   return name === '' || name === automatic ? undefined : name;
 }
 
-/** Gives the cluster `id` the name `name`, or takes the owner's name away when it is undefined. */
-export function setClusterName(db: ArchiveDb, id: string, name: string | undefined): Promise<void> {
+/**
+ * Gives the cluster `id` the name `name`, or takes the owner's name away when it is undefined,
+ * dated `at`. A record left without a name is kept with its time, so that a merge with an older
+ * backup knows the owner took the name away (src/core/merge.ts).
+ */
+export function setClusterName(db: ArchiveDb, id: string, name: string | undefined, at: number = Date.now()): Promise<void> {
   return write(db, ['overrides'], async (tx) => {
     const store = tx.objectStore('overrides');
-    const next: Override = { ...(await store.get(id)), key: id };
+    const next: Override = { ...(await store.get(id)), key: id, at };
     if (name === undefined) delete next.name;
     else next.name = name;
-    if (Object.keys(next).length === 1) await store.delete(id);
-    else await store.put(next);
+    await store.put(next);
   });
 }
