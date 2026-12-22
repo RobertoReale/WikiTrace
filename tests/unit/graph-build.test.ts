@@ -174,6 +174,23 @@ describe('subjects', () => {
     expect(buildGraph(withTitle).nodes[0]?.label).toBe('Entropia');
     expect(graph.nodes.find((n) => n.id === 'ilpost:2026/01/10/vecchio')?.visits).toBe(7);
   });
+
+  it("labels a Wikipedia article with its own title, not with the tab's title of a view of it", () => {
+    const viewer = buildGraph(archiveOf([{ key: 'wiki:en:Nighthawks (Hopper)', title: 'Roger Brown - Puerto Rican Wedding - Nighthawks (Hopper)' }]));
+    expect(viewer.nodes[0]?.label).toBe('Nighthawks (Hopper)');
+    const diff = buildGraph(archiveOf([{ key: 'wiki:it:Continuità uniforme', title: 'Continuità uniforme: differenze tra le versioni' }]));
+    expect(diff.nodes[0]?.label).toBe('Continuità uniforme');
+  });
+
+  it("drops Treccani's section names from a tab's title kept before they were removed", () => {
+    const graph = buildGraph(
+      archiveOf([
+        { key: 'treccani:enciclopedia/back-to-back-loan', title: 'Back to back loan - Enciclopedia', noFacts: true },
+        { key: 'treccani:vocabolario/plateau', title: 'Plateau - Significato ed etimologia - Vocabolario', noFacts: true },
+      ]),
+    );
+    expect(graph.nodes.map((n) => n.label).sort()).toEqual(['Back to back loan', 'Plateau']);
+  });
 });
 
 describe('trail edges', () => {

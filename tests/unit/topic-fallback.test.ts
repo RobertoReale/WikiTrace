@@ -23,6 +23,7 @@ import {
   topicFallback,
   TOPIC_FALLBACK_VERSION,
   WIKIDATA_HOST,
+  withAdopted,
   type ItemRecord,
 } from '../../src/enrich/topic-fallback';
 import { emptyFacts, wikiMeta } from '../../src/enrich/wikipedia';
@@ -160,6 +161,25 @@ describe('where a page stands', () => {
   it('goes straight to the model for an English page or a page without an item', () => {
     expect(planOf('wiki:en:X', read({ key: 'wiki:en:X', qid: 'Q900000101' }), new Map())).toEqual({ kind: 'ask', stage: 'model', host: MODEL_HOST });
     expect(planOf('wiki:it:X', read({}), new Map())).toEqual({ kind: 'ask', stage: 'model', host: MODEL_HOST });
+  });
+
+  it("gives a biography the English article's topics only when they decide, and never asks the model about it", () => {
+    const person = read({ qid: 'Q900000101', rawTopics: { 'Culture.Biography.Biography*': 0.99, 'Geography.Regions.Europe.Southern_Europe': 0.78 } });
+    expect(planOf('wiki:it:X', person, new Map())).toEqual({ kind: 'ask', stage: 'sitelinks', host: WIKIDATA_HOST });
+    expect(planOf('wiki:it:X', person, items({ english: 'Y' }))).toEqual({ kind: 'ask', stage: 'english', host: ENGLISH_HOST });
+    const deciding = { 'History_and_Society.Transportation': 0.55, 'Culture.Biography.Biography*': 0.7 };
+    expect(planOf('wiki:it:X', person, items({ english: 'Y', topics: deciding }))).toEqual({ kind: 'adopt', topics: deciding });
+    expect(planOf('wiki:it:X', person, items({ english: 'Y', topics: { 'Culture.Biography.Biography*': 0.9 } }))).toEqual({ kind: 'finish' });
+    expect(planOf('wiki:it:X', person, items({ english: null }))).toEqual({ kind: 'finish' });
+    expect(planOf('wiki:en:X', read({ key: 'wiki:en:X', rawTopics: { 'Culture.Biography.Biography*': 0.9 } }), new Map())).toEqual({ kind: 'finish' });
+  });
+
+  it('adds adopted topics to the own ones, keeping the higher score of each', () => {
+    expect(withAdopted({ 'Culture.Biography.Biography*': 0.99, 'Geography.Regions.Europe.Europe*': 0.5 }, { 'Culture.Biography.Biography*': 0.7, 'Culture.Performing_arts': 0.78 })).toEqual({
+      'Culture.Biography.Biography*': 0.99,
+      'Geography.Regions.Europe.Europe*': 0.5,
+      'Culture.Performing_arts': 0.78,
+    });
   });
 });
 

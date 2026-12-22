@@ -7,6 +7,7 @@
 // Links are found by looking each link hash up in a map of title hashes, never by comparing pages
 // in pairs: an archive of 15,000 pages would otherwise mean a hundred million comparisons.
 
+import { withoutSiteName } from '../core/navigation';
 import { normalLabel } from '../core/topics';
 import type { Archive, Facts, Page, SiteId, VisitHow } from '../core/types';
 import { displayedVisits, resolveKey } from '../core/visits';
@@ -266,11 +267,26 @@ function groupSubjects(entries: readonly PageEntry[]): { ids: string[]; members:
   return { ids, members, pageNode };
 }
 
+/**
+ * A subject's name: the site's own title when enrichment read one; for a Wikipedia article, the
+ * article's title in its key, since the tab's title may be a view of it (`Continuità uniforme:
+ * differenze tra le versioni`, or a picture's caption in the media viewer); otherwise the tab's
+ * title without the site's name.
+ */
+function subjectLabel({ page, facts }: PageEntry): string {
+  if (facts?.title !== undefined) return facts.title;
+  if (page.site === 'wikipedia' && page.kind === 'article') {
+    const title = /^wiki:[^:]+:(.+)$/u.exec(page.key)?.[1];
+    if (title !== undefined) return title;
+  }
+  return withoutSiteName(page.title, page.site);
+}
+
 function makeNode(id: string, pages: readonly PageEntry[]): GraphNode {
   const [main] = pages;
   const node: GraphNode = {
     id,
-    label: main === undefined ? id : (main.facts?.title ?? main.page.title),
+    label: main === undefined ? id : subjectLabel(main),
     pages: pages.map((entry) => entry.page.key),
     sites: [...new Set(pages.map((entry) => entry.page.site))].sort(byCodeUnits),
     visits: 0,
