@@ -1567,6 +1567,25 @@ a.btn-secondary {
   font: inherit;
 }
 
+/* ─── Settings: sync (PLAN.md task 6.6) ─────────────────────────────────── */
+
+.settings-sync-form {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.settings-sync-form input[type='password'] {
+  min-width: 20em;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+  color: var(--text);
+  font: inherit;
+}
+
 /* The reminder to back up, under the status line of lookups. */
 .backup-reminder {
   display: flex;

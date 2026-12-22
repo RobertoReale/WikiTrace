@@ -552,6 +552,22 @@ backup first. Over every view, a reminder offers a backup when the last one, or 
 oldest visit, is more than 30 days old; "Later" puts it off for a week. Explore's "Save as PNG"
 saves the graph as it is drawn.
 
+Sync (Settings, run by the service worker in `src/background/sync.ts`) keeps the archives of
+several browsers together through a secret GitHub Gist, always encrypted. The archive, written as
+a backup file without the settings, is gzipped and sealed with AES-GCM under a key derived from
+the owner's passphrase (PBKDF2-SHA-256, `src/core/crypto.ts`), and its base64 is cut into files
+below 900 kB; a manifest in clear names them with their size and hash (`src/core/sync.ts`). A
+sync pulls, merges with `mergeArchive` as an import does, and pushes unless the Gist already
+holds the archive: it writes the parts under new names, reads the Gist again, merges again if
+another browser pushed meanwhile, and writes the manifest last, deleting the parts it replaces,
+so that a push stopped half-way is never read as whole. A part GitHub's API cuts short
+(`truncated`) is downloaded from its raw address. A wrong passphrase, a missing part, a revoked
+token or no network stops the sync with a message that says so. The token and the passphrase
+stay in a `meta` record of their own: never exported, synced or logged. Settings has "Sync now",
+"Sync once a day", and "Start a new Gist" for a forgotten passphrase, which leaves the old Gist
+as it is; version 1's Gist is never touched. The bench plays GitHub
+(`tests/fixtures/sites/github.ts`), and no test calls it.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

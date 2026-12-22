@@ -8,7 +8,9 @@
     "https://www.wikidata.org/*",
     "https://api.wikimedia.org/*",
     "https://www.treccani.it/*",
-    "https://www.ilpost.it/*"
+    "https://www.ilpost.it/*",
+    "https://api.github.com/*",
+    "https://gist.githubusercontent.com/*"
   ],
   "content_scripts": [
     {

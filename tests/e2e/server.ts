@@ -1,12 +1,14 @@
 // The bench's server: one local port that plays every fixture site over HTTPS. Chromium sends
 // every host to it (`--host-resolver-rules`), so the Host header says which site is asked.
 // It logs every request, can be told to answer 429, and records every request it has no
-// fixture for as a violation, which fails the test.
+// fixture for as a violation, which fails the test. GitHub is a fake with state (`github`), one
+// per server, which every browser of a test shares.
 
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http';
 import { createServer as createHttpServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
 import { createServer as createNetServer, type AddressInfo, type Socket } from 'node:net';
+import { FakeGitHub, GITHUB_HOSTS } from '../fixtures/sites/github';
 import { sites as defaultSites, UnknownRequest, type FixtureResponse, type Site } from '../fixtures/sites/index';
 import { selfSignedCertificate } from './cert';
 
@@ -36,6 +38,8 @@ export class BenchServer {
   readonly requests: LoggedRequest[] = [];
   readonly violations: string[] = [];
   readonly hosts: readonly string[];
+  /** The fake api.github.com and gist.githubusercontent.com of this server. */
+  readonly github = new FakeGitHub();
   /** The certificate's PEM, for Node clients that verify it. */
   readonly certificate: string;
   private readonly sites: Readonly<Record<string, Site>>;
@@ -51,7 +55,7 @@ export class BenchServer {
 
   private constructor(sites: Readonly<Record<string, Site>>) {
     this.sites = sites;
-    this.hosts = Object.keys(sites);
+    this.hosts = [...Object.keys(sites), ...GITHUB_HOSTS];
     const { cert, key } = selfSignedCertificate(this.hosts);
     this.certificate = cert;
     this.tls = createHttpsServer({ cert, key }, (request, response) => {
@@ -122,28 +126,29 @@ export class BenchServer {
 
     const chunks: Buffer[] = [];
     for await (const chunk of request) chunks.push(chunk as Buffer);
-    const answer = this.answer(scheme, host, method, path, request.headers, Buffer.concat(chunks).toString('utf8'));
+    const answer = await this.answer(scheme, host, method, path, request.headers, Buffer.concat(chunks).toString('utf8'));
     entry.status = answer.status;
     const body = answer.body ?? '';
     response.writeHead(answer.status, { ...answer.headers, 'Content-Length': String(Buffer.byteLength(body)) });
     response.end(body);
   }
 
-  private answer(
+  private async answer(
     scheme: 'http' | 'https',
     host: string,
     method: string,
     path: string,
     headers: IncomingHttpHeaders,
     body: string,
-  ): FixtureResponse {
+  ): Promise<FixtureResponse> {
     const violation = (reason: string, status = 404): FixtureResponse => {
       const message = `${method} ${scheme}://${host}${path}: ${reason}`;
       this.violations.push(message);
       return { status, headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: `WikiTrace bench: ${message}\n` };
     };
     const site = this.sites[host];
-    if (site === undefined) return violation('no fixture site for this host');
+    const github = (GITHUB_HOSTS as readonly string[]).includes(host);
+    if (site === undefined && !github) return violation('no fixture site for this host');
     if (scheme !== 'https') return violation('plain HTTP: every fixture site is HTTPS only');
 
     const throttle = this.throttled.get(host);
@@ -155,7 +160,8 @@ export class BenchServer {
     }
 
     try {
-      return site({ method, host, url: new URL(path, `https://${host}`), headers, body });
+      const asked = { method, host, url: new URL(path, `https://${host}`), headers, body };
+      return site !== undefined ? site(asked) : await this.github.answer(asked);
     } catch (error) {
       if (error instanceof UnknownRequest) return violation(error.message);
       return violation(`the fixture failed: ${error instanceof Error ? error.message : String(error)}`, 500);
