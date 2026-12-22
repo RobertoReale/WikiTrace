@@ -150,14 +150,15 @@ To try version 2 in Chrome, run `npm run preview` and load the folder `preview/c
 **Load unpacked**. Load `preview/`, not `build/`: the tests rebuild `build/` all the time, and
 nothing but `npm run preview` writes `preview/`. The Chrome manifest carries a fixed public
 `key`, so the extension id is `apokomdbmjofpghmkgeenkgcmffnfbgl` whatever folder it is loaded
-from. Clicking the toolbar button opens the dashboard.
+from. Clicking the toolbar button opens the popup, which opens the dashboard.
 
 The end-to-end tests never touch the network. `tests/e2e/harness.ts` starts a local HTTPS server
 with a certificate made at test time, and starts Chromium with every host name resolved to it
 (`--host-resolver-rules`, `--ignore-certificate-errors`), so `https://it.wikipedia.org/wiki/…`
 opens locally, in a tab and in the service worker's own `fetch`. The server plays it and en
-Wikipedia (pages and `api.php`), Wikidata, Wikimedia's topic model, Treccani and Il Post from
-the invented fixtures in `tests/fixtures/sites/`. It logs every request, can be told to answer
+Wikipedia (pages and `api.php`), Wikidata, Wikimedia's topic model, Treccani, Il Post and a
+recipe blog no one tracks by default (`www.ricettario.example`, for custom sites) from the
+invented fixtures in `tests/fixtures/sites/`. It logs every request, can be told to answer
 429 with `Retry-After`, and fails the test on any host, path or parameter it has no fixture for.
 A new end-to-end test imports `test` and `expect` from `./harness` instead of
 `@playwright/test`.
@@ -469,7 +470,7 @@ subject, a connection in the panel or a name in the list of the subjects shown m
 new entry of the history: Back, the browser's or the view's own, which names the subject it
 returns to, goes back through the subjects seen. The subject and the steps are in the address
 (`#/focus?subject=Q11&steps=1`): a subject's panel in Explore opens Focus on it with "Focus on its
-surroundings", and the popup will link to it the same way.
+surroundings", and the popup's "Show in graph" links to it the same way.
 
 The Library (`src/ui/library/`, BRIEF.md section 11) lists every page of the archive in a
 virtualised table: only the rows in view and a few around them are in the page, never more than
@@ -506,6 +507,20 @@ from the newest visit through the visits' index on time, a stretch of time at a 
 pages and facts of each batch; a session is shown once nothing older can join it. Only the
 sessions near the view are in the page (`window.ts`), each measured once shown; on `large`, 7,042
 sessions are scrolled through in 9 to 25 s with at most 25 in the page.
+
+The popup (`src/ui/popup/`, BRIEF.md section 11) describes the page in the current tab: a
+browser page, a site no one tracks (with "Track this site"), or a page of a tracked site, with
+whether it is recorded or paused, its visits, first and last dates, the newest visits and its
+topic. From there the page goes to the reading list, opens in Focus ("Show in graph"), and
+recording is paused, everything or the page's site. It reads only by key, the page through its
+aliases and its newest visits through the visits' index, so on `large` it is ready in about 60 ms
+against a budget of 200. The service worker draws the toolbar button of each tab after each
+navigation (`src/core/toolbar.ts`, `src/background/toolbar.ts`): a tick for 2 s on a first visit,
+and on a revisit version 1's revisit icon with the number of visits on the badge. The sites the
+owner adds are kept in the archive (`src/db/sites.ts`) and read by live tracking at every
+navigation, so a site added in the popup or in Settings is recorded from the next visit. The
+Settings tab holds the pause, a switch per site and the added sites; removing one asks whether
+its pages go too, with Undo either way.
 
 Technical decisions are logged in `docs/decisions.md`.
 

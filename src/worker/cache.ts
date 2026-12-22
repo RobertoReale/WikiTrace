@@ -12,18 +12,10 @@ import type { GraphBuild, GraphFilters } from '../graph/build';
 import type { Clustering } from '../graph/clusters';
 import { positionsById, type SavedPositions } from '../graph/layout';
 import { GRAPH_PARAMS, LAYOUT_PARAMS, type GraphParams, type LayoutParams } from '../graph/params';
+import { CACHE_FORMAT, CACHE_NAME } from './cache-name';
 import { fingerprint } from './fingerprint';
 
-/** The record's name in `derived`. */
-export const CACHE_NAME = 'graph';
-
-/**
- * The version of the record and of the code that makes it. Raise it whenever the record's shape or
- * what `buildGraph`, `clusterGraph` or the layout give for the same input changes: a record of
- * another version is not read, so no build of the old code is taken for one of the new.
- * The parameters need no raise: they are part of the fingerprint.
- */
-export const CACHE_FORMAT = 3;
+export { CACHE_FORMAT, CACHE_NAME };
 
 export interface CachedGraph {
   format: number;

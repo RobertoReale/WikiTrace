@@ -45,6 +45,9 @@ for (const browser of BROWSERS) {
       { in: join(src, 'enrich', 'tab-reader.ts'), out: 'tab-reader' },
       // The design tokens are bundled into the stylesheet by its @import.
       { in: join(src, 'ui', 'dashboard.css'), out: 'dashboard' },
+      // The toolbar popup: one small classic script, so that it opens at once (PLAN.md task 6.3).
+      { in: join(src, 'ui', 'popup', 'popup.tsx'), out: 'popup' },
+      { in: join(src, 'ui', 'popup', 'popup.css'), out: 'popup' },
     ],
     outdir: dir,
     bundle: true,
@@ -71,6 +74,7 @@ for (const browser of BROWSERS) {
   });
 
   cpSync(join(src, 'ui', 'dashboard.html'), join(dir, 'dashboard.html'));
+  cpSync(join(src, 'ui', 'popup', 'popup.html'), join(dir, 'popup.html'));
   cpSync(join(src, 'icons'), join(dir, 'icons'), { recursive: true });
   const manifest = manifestFor(source, browser, pkg.version);
   writeFileSync(join(dir, 'manifest.json'), `${JSON.stringify(manifest, null, 2)}\n`);
