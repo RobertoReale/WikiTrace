@@ -180,6 +180,8 @@ describe('subjects', () => {
     expect(viewer.nodes[0]?.label).toBe('Nighthawks (Hopper)');
     const diff = buildGraph(archiveOf([{ key: 'wiki:it:Continuità uniforme', title: 'Continuità uniforme: differenze tra le versioni' }]));
     expect(diff.nodes[0]?.label).toBe('Continuità uniforme');
+    const underscored = buildGraph(archiveOf([{ key: 'wiki:en:Sail_plan', title: 'Sail plan - Wikipedia' }]));
+    expect(underscored.nodes[0]?.label).toBe('Sail plan');
   });
 
   it("drops Treccani's section names from a tab's title kept before they were removed", () => {

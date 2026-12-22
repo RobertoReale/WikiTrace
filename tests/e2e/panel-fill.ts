@@ -3,7 +3,8 @@
 // subject is three pages of one Wikidata item (Italian and English Wikipedia, Treccani) and has
 // one connection of each type:
 //
-// - trail: its Italian page was opened from a page whose title holds markup, `<img onerror>`;
+// - trail: its Italian page was opened from a Treccani entry whose title holds markup, `<img
+//   onerror>` (a site's own title: a Wikipedia article is named by its key, where no markup fits);
 // - link: the Italian page "Vela" links to it;
 // - about: an Il Post article has a tag matched to its item;
 // - shared: its Treccani entry and another Il Post article share an uncommon tag. A tag counts
@@ -46,7 +47,7 @@ const SPECS: Spec[] = [
   { key: 'wiki:it:Velatura', title: 'Velatura', url: 'https://it.wikipedia.org/wiki/Velatura', lang: 'it', qid: SUBJECT, rawTopics: { 'STEM.Chemistry': 0.9 } },
   { key: 'wiki:en:Sail_plan', title: 'Sail plan', url: 'https://en.wikipedia.org/wiki/Sail_plan', lang: 'en', qid: SUBJECT },
   { key: 'treccani:enciclopedia/velatura', title: 'velatura', url: 'https://www.treccani.it/enciclopedia/velatura/', qid: SUBJECT, tags: ['Nautica d\'altura'] },
-  { key: 'wiki:it:Prova_img', title: XSS_TITLE, url: 'https://it.wikipedia.org/wiki/Prova_img', lang: 'it', qid: 'Q90000002' },
+  { key: 'treccani:enciclopedia/prova-img', title: XSS_TITLE, url: 'https://www.treccani.it/enciclopedia/prova-img/', qid: 'Q90000002' },
   { key: 'wiki:it:Vela', title: 'Vela', url: 'https://it.wikipedia.org/wiki/Vela', lang: 'it', qid: 'Q90000003', links: ['wiki:it:Velatura'] },
   { key: 'ilpost:2026/03/01/regata-inverno', title: 'La regata d\'inverno', url: 'https://www.ilpost.it/2026/03/01/regata-inverno/', tags: ['Regate'], concepts: [SUBJECT] },
   { key: 'ilpost:2026/03/01/cantiere-navale', title: 'Il cantiere navale', url: 'https://www.ilpost.it/2026/03/01/cantiere-navale/', tags: ['Nautica d\'altura'] },
@@ -58,8 +59,8 @@ const SPECS: Spec[] = [
 
 /** Visits: the subject's Italian page three times, once from the page with markup in its title; every other page once. */
 const VISITS: { page: string; at: number; how?: VisitHow; from?: string }[] = [
-  { page: 'wiki:it:Prova_img', at: 0, how: 'typed' },
-  { page: 'wiki:it:Velatura', at: 1, how: 'link', from: 'wiki:it:Prova_img' },
+  { page: 'treccani:enciclopedia/prova-img', at: 0, how: 'typed' },
+  { page: 'wiki:it:Velatura', at: 1, how: 'link', from: 'treccani:enciclopedia/prova-img' },
   { page: 'wiki:it:Velatura', at: 120, how: 'typed' },
   { page: 'wiki:it:Velatura', at: 240, how: 'typed' },
   { page: 'wiki:en:Sail_plan', at: 300, how: 'typed' },
