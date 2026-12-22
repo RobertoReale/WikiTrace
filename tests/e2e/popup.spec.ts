@@ -218,7 +218,8 @@ test('a site no one tracks: "Track this site" in the popup records the next visi
     await expect(state(popup)).toHaveAttribute('data-state', 'untracked');
     await expect(popup.getByRole('heading', { level: 2 })).toHaveText('This site is not tracked');
     await expect(popup.locator('section')).toContainText('Pages of ricettario.example are not recorded.');
-    await expect(popup.getByRole('button', { name: 'Add to reading list' })).toHaveCount(0);
+    // Any page can be saved to read later, tracked or not (task 6.4, tests/e2e/reading.spec.ts).
+    await expect(popup.getByRole('button', { name: 'Add to reading list' })).toBeEnabled();
     await popup.getByRole('button', { name: 'Track this site' }).click();
     await expect(popup.getByRole('status')).toHaveText('ricettario.example is tracked: your next visit to it is recorded.');
     await expect(state(popup)).toHaveAttribute('data-state', 'not-recorded');

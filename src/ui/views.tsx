@@ -1,33 +1,15 @@
-// The view of each tab. A tab not built yet says so: the task that builds it removes it from
-// NOT_BUILT and puts its view in VIEWS.
+// The view of each tab.
 
 import type { ComponentType } from 'preact';
-import { EmptyState } from './empty';
 import { ExploreView } from './graph/explore';
 import { FocusView } from './graph/focus';
 import { ImportView } from './import/view';
 import { LibraryView } from './library/view';
 import { MapView } from './map/view';
-import { TABS, type TabId } from './router';
+import { ReadingView } from './reading/view';
+import type { TabId } from './router';
 import { SettingsView } from './settings/view';
 import { TrailsView } from './trails/view';
-
-/** What each tab not built yet will do. */
-export const NOT_BUILT: Partial<Record<TabId, string>> = {
-  reading: 'The pages you saved to read later.',
-};
-
-function placeholder(id: TabId): ComponentType {
-  const label = TABS.find((tab) => tab.id === id)?.label ?? id;
-  const NotBuilt = () => (
-    <EmptyState title={`${label} is not built yet`}>
-      <p>{NOT_BUILT[id]}</p>
-      <p class="muted">It arrives with a later version of WikiTrace 2. Pages you read are recorded meanwhile.</p>
-    </EmptyState>
-  );
-  NotBuilt.displayName = `NotBuilt(${id})`;
-  return NotBuilt;
-}
 
 export type Views = Record<TabId, ComponentType>;
 
@@ -37,7 +19,7 @@ export const VIEWS: Views = {
   focus: FocusView,
   trails: TrailsView,
   library: LibraryView,
-  reading: placeholder('reading'),
+  reading: ReadingView,
   import: ImportView,
   settings: SettingsView,
 };

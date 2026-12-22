@@ -29,6 +29,7 @@ const BUILT = new Map<string, (page: Page) => Promise<void>>([
   ['library', (page) => expect(page.getByRole('heading', { level: 3, name: 'The Library is empty' })).toBeVisible()],
   ['trails', (page) => expect(page.getByRole('heading', { level: 3, name: 'No trails yet' })).toBeVisible()],
   ['settings', (page) => expect(page.getByRole('checkbox', { name: 'Pause everything' })).toBeVisible()],
+  ['reading', (page) => expect(page.getByRole('heading', { level: 3, name: 'Your reading list is empty' })).toBeVisible()],
 ]);
 
 const ENTROPIA = 'https://it.wikipedia.org/wiki/Entropia';
@@ -70,7 +71,7 @@ async function expectTab(page: Page, id: string, label: string): Promise<void> {
   await expect(page.getByRole('navigation', { name: 'Views' }).locator('[aria-current="page"]')).toHaveText(label);
 }
 
-test('each tab opens by its address, and a tab not built yet says so', async ({ context, extensionId }) => {
+test('each tab opens by its address and shows its view, no placeholder left', async ({ context, extensionId }) => {
   for (const [id, label] of TABS) {
     // A page loaded at the address, not a hash change in a page already open.
     const page = await openDashboard(context, extensionId, `#/${id}`);

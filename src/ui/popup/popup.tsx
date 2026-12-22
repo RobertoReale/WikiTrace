@@ -9,6 +9,7 @@
 
 import { render } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
+import { pageTitle } from '../../core/navigation';
 import { cleanTitle } from '../../core/visits';
 import { topicName, type TopicChoice, type TopicReason } from '../../core/topics';
 import { openArchive, type ArchiveDb } from '../../db/index';
@@ -209,6 +210,23 @@ function Popup() {
   } else if (state.kind === 'untracked') {
     kind = 'untracked';
     const host = state.host;
+    const url = tab?.url;
+    // Any web page can be saved to read later, recorded or not: it is kept under its address.
+    const saveForLater = url !== undefined && (
+      <div class="popup-actions">
+        <button
+          type="button"
+          class="btn-secondary"
+          disabled={busy || read.reading}
+          onClick={() => void act(async (db) => {
+            const added = await addToReading(db, { title: cleanTitle(tab?.title) ?? url, url }, Date.now(), tracking.custom);
+            return added ? 'Saved to your reading list.' : 'It was in your reading list already.';
+          })}
+        >
+          {read.reading ? 'In your reading list' : 'Add to reading list'}
+        </button>
+      </div>
+    );
     body = (
       <section>
         <h2>This site is not tracked</h2>
@@ -235,12 +253,15 @@ function Popup() {
             </div>
           </>
         )}
+        {saveForLater}
       </section>
     );
   } else {
     const site = state.site;
     const sitePaused = state.paused === 'site';
-    const title = page?.title ?? cleanTitle(tab?.title) ?? state.identity.title;
+    // A page not in the archive yet is named by its tab, without the site's name after the title,
+    // as live tracking would store it: this is also the title a reading-list entry is saved with.
+    const title = page?.title ?? pageTitle(tab?.title, state.identity, tab?.url ?? state.identity.url) ?? state.identity.title;
     kind = page === null ? 'not-recorded' : page.visits > 1 ? 'revisit' : 'first';
     const topic = page?.topic ?? fallbackTopic;
     body = (
@@ -299,7 +320,7 @@ function Popup() {
             class="btn-primary"
             disabled={busy || read.reading}
             onClick={() => void act(async (db) => {
-              const added = await addToReading(db, { key: page?.key ?? state.identity.key, title, url: page?.url ?? state.identity.url, topic });
+              const added = await addToReading(db, { key: page?.key ?? state.identity.key, title, url: page?.url ?? state.identity.url, topic }, Date.now(), tracking.custom);
               return added ? 'Saved to your reading list.' : 'It was in your reading list already.';
             })}
           >

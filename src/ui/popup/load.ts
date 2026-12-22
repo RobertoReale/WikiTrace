@@ -7,9 +7,11 @@
 import type { Tracking } from '../../core/navigation';
 import { parseSettings, SETTINGS_META } from '../../core/settings';
 import { chooseTopic, topicName, UNSORTED, type TopicChoice } from '../../core/topics';
-import type { Page, ReadingEntry } from '../../core/types';
+import type { CustomSite } from '../../core/sites';
+import type { Page } from '../../core/types';
 import { displayedVisits } from '../../core/visits';
-import { read, write, type ArchiveDb } from '../../db/index';
+import { read, type ArchiveDb } from '../../db/index';
+import { addressKey, addToReading as saveToReading, type NewReadingEntry } from '../../db/reading';
 import { CUSTOM_SITES_META, parseCustomSites } from '../../db/sites';
 import { subjectLabel } from '../../graph/build';
 import { CACHE_FORMAT, CACHE_NAME } from '../../worker/cache-name';
@@ -56,7 +58,10 @@ export function readPopup(db: ArchiveDb, url: string | undefined): Promise<Popup
     const [settings, custom] = await Promise.all([meta.get(SETTINGS_META), meta.get(CUSTOM_SITES_META)]);
     const tracking: Tracking = { settings: parseSettings(settings?.value), custom: parseCustomSites(custom?.value) };
     const state = tabState(url, tracking);
-    if (state.kind !== 'tracked') return { tracking, state, page: null, reading: false };
+    // Any web page can be saved to read later; one of no tracked site is kept under its address.
+    const address = url === undefined || state.kind === 'browser' ? null : addressKey(url);
+    const savedByAddress = address === null ? Promise.resolve(undefined) : tx.objectStore('reading').get(address);
+    if (state.kind !== 'tracked') return { tracking, state, page: null, reading: (await savedByAddress) !== undefined };
     const { identity } = state;
 
     const aliases = tx.objectStore('aliases');
@@ -69,14 +74,16 @@ export function readPopup(db: ArchiveDb, url: string | undefined): Promise<Popup
       key = next;
     }
 
-    const [stored, facts, override, reading, readingOwn] = await Promise.all([
+    const [stored, facts, override, reading, readingOwn, readingAddress] = await Promise.all([
       tx.objectStore('pages').get(key),
       tx.objectStore('facts').get(key),
       tx.objectStore('overrides').get(key),
       tx.objectStore('reading').get(key),
       key === identity.key ? undefined : tx.objectStore('reading').get(identity.key),
+      // Saved before its site was tracked.
+      savedByAddress,
     ]);
-    const inReading = reading !== undefined || readingOwn !== undefined;
+    const inReading = reading !== undefined || readingOwn !== undefined || readingAddress !== undefined;
     if (stored === undefined) return { tracking, state, page: null, reading: inReading };
 
     const recent: number[] = [];
@@ -120,16 +127,18 @@ export async function graphTopic(db: ArchiveDb, key: string): Promise<TopicChoic
 }
 
 /**
- * Puts the page in the reading list, its topic as the category; an entry already there is left as
- * it is. Resolves true when it added one.
+ * Puts the page in the reading list, its topic as the category; an entry already there, under any
+ * of the page's keys, is left as it is. `key` is the page's, after its aliases; a page of no
+ * tracked site has none. Resolves true when it added one.
  */
-export function addToReading(db: ArchiveDb, entry: { key: string; title: string; url: string; topic?: TopicChoice | undefined }, now: number = Date.now()): Promise<boolean> {
-  return write(db, ['reading'], async (tx) => {
-    const store = tx.objectStore('reading');
-    if ((await store.get(entry.key)) !== undefined) return false;
-    const category = entry.topic === undefined || entry.topic.topic === UNSORTED ? '' : topicName(entry.topic.topic);
-    const record: ReadingEntry = { key: entry.key, title: entry.title, url: entry.url, category, savedAt: now };
-    await store.put(record);
-    return true;
-  });
+export function addToReading(
+  db: ArchiveDb,
+  entry: { key?: string | undefined; title: string; url: string; topic?: TopicChoice | undefined },
+  now: number = Date.now(),
+  custom: readonly CustomSite[] = [],
+): Promise<boolean> {
+  const category = entry.topic === undefined || entry.topic.topic === UNSORTED ? '' : topicName(entry.topic.topic);
+  const saved: NewReadingEntry = { url: entry.url, title: entry.title, category };
+  if (entry.key !== undefined) saved.key = entry.key;
+  return saveToReading(db, saved, { custom, now });
 }
