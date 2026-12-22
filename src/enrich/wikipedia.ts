@@ -12,6 +12,7 @@
 
 import { sortedHashes, titleHash } from '../core/hash';
 import { identifyPage } from '../core/keys';
+import { ownTopic } from '../core/topics';
 import type { Facts, Job, Page } from '../core/types';
 import { read, write, type ArchiveDb } from '../db/index';
 import { mergePages } from '../db/record';
@@ -381,8 +382,8 @@ async function save(learnt: readonly Learnt[], lang: string, context: StepContex
       const asked = items.map((item) => item.asked);
       const saved = factsOf(await facts.get(target), target, lang, page, asked, now);
       await facts.put(saved);
-      // A page without topics needs `topic-fallback`, which may have run before this step did.
-      if (saved.status !== 'missing' && Object.keys(saved.rawTopics).length === 0) {
+      // A page whose topics give none needs `topic-fallback`, which may have run before this step did.
+      if (saved.status !== 'missing' && ownTopic(saved.rawTopics) === undefined) {
         const fallback = await jobs.get([target, 'topic-fallback']);
         if (fallback !== undefined && fallback.state !== 'waiting') {
           const again: Job = { ...fallback, state: 'waiting', attempts: 0, notBefore: 0 };

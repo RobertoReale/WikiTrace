@@ -1,10 +1,14 @@
-// `topic-fallback` (BRIEF.md sections 8 and 9): raw topics for the Wikipedia articles that have
-// none of their own, as `it:Dante Alighieri` has none while `en:Dante Alighieri` has some. In
-// order, until one gives topics:
+// `topic-fallback` (BRIEF.md sections 8 and 9): raw topics for the Wikipedia articles whose own
+// give no topic, as `it:Dante Alighieri` has none while `en:Dante Alighieri` has some. In order,
+// until one gives topics:
 //
 //   1. Wikidata's sitelinks, on www.wikidata.org: which English article is the page's item;
 //   2. that English article's topics, on en.wikipedia.org (`cirrusdoc`, as `wiki-meta` reads them);
 //   3. Wikimedia's per-page topic model, on api.wikimedia.org, asked about the page itself.
+//
+// A page with topics that give none, a biography's `Biography` and a region, takes the English
+// article's only when they decide, added to its own; the model is not asked about it, as it
+// gives a biography no more than `Biography` either.
 //
 // The topics found go into the page's `rawTopics`, where the choice of a topic reads them
 // (src/core/topics.ts). Only titles and Wikidata ids of visited pages are sent (PLAN.md section
@@ -18,13 +22,14 @@
 // first two stages learn is cached by item in `meta`, so a worker the browser stops keeps it
 // (invariant 3), and pages of one item in several languages ask once.
 
+import { ownTopic } from '../core/topics';
 import type { Facts, Job, Page } from '../core/types';
 import { read, write, type ArchiveDb } from '../db/index';
 import type { JobOutcome, Step, StepContext } from './steps';
 import { askQuery, emptyAnswer, groupTitles, resolveTitle, UnreadableAnswer, WIKI_BATCH } from './wikipedia';
 
 /** Raised when the fallback learns more: every page is looked at again, older caches ignored. */
-export const TOPIC_FALLBACK_VERSION = 1;
+export const TOPIC_FALLBACK_VERSION = 2;
 
 export const WIKIDATA_HOST = 'www.wikidata.org';
 export const ENGLISH_HOST = 'en.wikipedia.org';
@@ -112,17 +117,28 @@ function ask(stage: Stage): FallbackPlan {
 export function planOf(key: string, facts: Facts | undefined, items: ReadonlyMap<string, ItemRecord>): FallbackPlan {
   const page = wikiPage(key);
   if (page === undefined || facts === undefined || facts.version === 0 || facts.status === 'missing') return { kind: 'finish' };
-  if (Object.keys(facts.rawTopics).length > 0) return { kind: 'finish' };
+  if (ownTopic(facts.rawTopics) !== undefined) return { kind: 'finish' };
+  // Topics that give none, such as a biography's (`Biography` and a region), are kept: only a
+  // topic that decides is added to them.
+  const hasOwn = Object.keys(facts.rawTopics).length > 0;
   // An English page is its own English article: its topics are already known to be missing.
   if (page.lang !== 'en' && facts.qid !== undefined && QID.test(facts.qid)) {
     const item = items.get(facts.qid);
     if (item?.english === undefined) return ask('sitelinks');
     if (item.english !== null) {
       if (item.topics === undefined) return ask('english');
-      if (Object.keys(item.topics).length > 0) return { kind: 'adopt', topics: item.topics };
+      if (hasOwn ? ownTopic(item.topics) !== undefined : Object.keys(item.topics).length > 0) return { kind: 'adopt', topics: item.topics };
     }
   }
-  return ask('model');
+  // Wikimedia's model gives a biography no more than its own topics did.
+  return hasOwn ? { kind: 'finish' } : ask('model');
+}
+
+/** Topics adopted from another article, on top of the page's own: the higher score of each. */
+export function withAdopted(own: Readonly<Record<string, number>>, adopted: Readonly<Record<string, number>>): Record<string, number> {
+  const merged: Record<string, number> = { ...own };
+  for (const [name, score] of Object.entries(adopted)) merged[name] = Math.max(merged[name] ?? 0, score);
+  return merged;
 }
 
 // ---- Reading and saving ----
@@ -377,7 +393,7 @@ async function run(jobs: readonly Job[], context: StepContext): Promise<Readonly
       if (plan.kind === 'ask') {
         await jobsStore.put(moved(stored, plan.host));
       } else {
-        if (plan.kind === 'adopt' && current !== undefined) await factsStore.put({ ...current, rawTopics: { ...plan.topics } });
+        if (plan.kind === 'adopt' && current !== undefined) await factsStore.put({ ...current, rawTopics: withAdopted(current.rawTopics, plan.topics) });
         await jobsStore.put(finished(stored, now));
       }
       outcomes.set(key, { kind: 'saved' });

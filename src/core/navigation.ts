@@ -102,9 +102,16 @@ export function trackedPage(url: unknown, tracking: Tracking): PageIdentity | nu
 // The site's name after the title, as each site writes it: `Entropia - Wikipedia`.
 const SITE_SUFFIX: Partial<Record<PageIdentity['site'], RegExp>> = {
   wikipedia: /\s[-–—|]\s+Wikip[eé]dia(?:, [^-–—|]+)?$/u,
-  treccani: /\s[-–—|]\s+Treccani$/u,
+  // Treccani also writes the section, once or more: `Plateau - Significato ed etimologia - Vocabolario`.
+  treccani: /(?:\s[-–—|]\s+(?:Treccani|Enciclopedia|Vocabolario|Sinonimi e Contrari|Significato ed etimologia))+$/u,
   ilpost: /\s[-–—|]\s+Il Post$/u,
 };
+
+/** A stored title without the site's name after it, for titles kept before that was removed. */
+export function withoutSiteName(title: string, site: PageIdentity['site']): string {
+  const suffix = SITE_SUFFIX[site];
+  return suffix === undefined ? title : (cleanTitle(title.replace(suffix, '')) ?? title);
+}
 
 /**
  * A tab's title as the page's own title: whitespace collapsed, the site's name after it
