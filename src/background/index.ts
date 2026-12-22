@@ -53,7 +53,3 @@ chrome.runtime.onInstalled.addListener((details) => {
     if (await archiveIsEmpty().catch(() => false)) void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html#/import') });
   })();
 });
-
-chrome.action.onClicked.addListener(() => {
-  void chrome.tabs.create({ url: chrome.runtime.getURL('dashboard.html') });
-});

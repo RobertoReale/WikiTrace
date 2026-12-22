@@ -6,9 +6,11 @@ import 'fake-indexeddb/auto';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Tracker, type CommitDetails, type SessionArea } from '../../src/background/tracking';
 import { identifyPage } from '../../src/core/keys';
+import { toolbarState, type ToolbarState } from '../../src/core/toolbar';
 import type { Page, Visit } from '../../src/core/types';
 import { openArchive, read, type ArchiveDb } from '../../src/db/index';
-import { saveSettings } from '../../src/db/settings';
+import { pauseSite, saveSettings } from '../../src/db/settings';
+import { addCustomSite, removeCustomSite } from '../../src/db/sites';
 
 const ENTROPIA = 'https://it.wikipedia.org/wiki/Entropia';
 const CALORE = 'https://it.wikipedia.org/wiki/Calore';
@@ -296,5 +298,84 @@ describe('live tracking in the service worker', () => {
     tracker.committed(commit(ENTROPIA, 'typed'));
     await tracker.idle();
     expect(errors).toHaveLength(1);
+  });
+});
+
+describe('custom sites and the toolbar button (PLAN.md task 6.3)', () => {
+  const PANE = 'https://www.ricettario.example/pane/';
+  const FOCACCIA = 'https://www.ricettario.example/focaccia/';
+
+  async function withToolbar(): Promise<{ db: ArchiveDb; tracker: Tracker; drawn: [number, ToolbarState][] }> {
+    const { db, session } = await setup();
+    const drawn: [number, ToolbarState][] = [];
+    const tracker = new Tracker({
+      session,
+      archive: () => Promise.resolve(db),
+      incognito: () => Promise.resolve(false),
+      toolbar: (tabId, state) => drawn.push([tabId, state]),
+    });
+    return { db, tracker, drawn };
+  }
+
+  it('records a site added to the archive from the next navigation on, and stops when it is removed', async () => {
+    const { db, tracker } = await withToolbar();
+    tracker.committed(commit(PANE, 'typed'));
+    await tracker.idle();
+    expect(await visits(db)).toEqual([]);
+
+    await addCustomSite(db, PANE);
+    tracker.committed(commit(FOCACCIA, 'link'));
+    await tracker.idle();
+    const focaccia = identifyPage(FOCACCIA, [{ host: 'ricettario.example' }])?.key ?? '';
+    expect(await visits(db)).toEqual([[focaccia, undefined, 'link']]);
+
+    await removeCustomSite(db, 'ricettario.example');
+    tracker.committed(commit(PANE, 'link'));
+    tracker.committed(commit(ENTROPIA, 'typed'));
+    await tracker.idle();
+    expect(await visits(db)).toEqual([
+      [focaccia, undefined, 'link'],
+      [key(ENTROPIA), undefined, 'typed'],
+    ]);
+  });
+
+  it('a site paused by its host is not recorded', async () => {
+    const { db, tracker } = await withToolbar();
+    await addCustomSite(db, 'ricettario.example');
+    await pauseSite(db, 'ricettario.example', true);
+    tracker.committed(commit(PANE, 'typed'));
+    tracker.committed(commit(ENTROPIA, 'typed'));
+    await tracker.idle();
+    expect(await visits(db)).toEqual([[key(ENTROPIA), undefined, 'typed']]);
+  });
+
+  it('draws a tick for a first visit, the revisit icon and count for a revisit, and the plain icon off the tracked sites', async () => {
+    const { db, tracker, drawn } = await withToolbar();
+    tracker.committed(commit(ENTROPIA, 'typed'));
+    await tracker.idle();
+    expect(drawn).toEqual([[1, toolbarState(1)]]);
+    expect(drawn[0]?.[1]).toMatchObject({ revisit: false, badge: '✓' });
+
+    tracker.committed(commit(CALORE, 'link'));
+    tracker.committed(commit(ENTROPIA, 'link'));
+    await tracker.idle();
+    expect(drawn.slice(1)).toEqual([
+      [1, toolbarState(1)],
+      [1, { revisit: true, badge: '2' }],
+    ]);
+    expect(await page(db, ENTROPIA)).toMatchObject({ visitCount: 2 });
+
+    // Steps back and forward record nothing: a page read once shows the plain icon, without the
+    // tick of a new visit, and a page read before the revisit icon and its count.
+    tracker.committed(commit(CALORE, 'link', { transitionQualifiers: ['forward_back'] }));
+    tracker.committed(commit(ENTROPIA, 'link', { transitionQualifiers: ['forward_back'] }));
+    tracker.committed(commit('https://www.ricettario.example/', 'typed'));
+    await tracker.idle();
+    expect(drawn.slice(3)).toEqual([
+      [1, { revisit: false, badge: '' }],
+      [1, { revisit: true, badge: '2' }],
+      [1, { revisit: false, badge: '' }],
+    ]);
+    expect(await page(db, ENTROPIA)).toMatchObject({ visitCount: 2 });
   });
 });

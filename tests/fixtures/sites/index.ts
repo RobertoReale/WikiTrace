@@ -2,6 +2,7 @@
 
 import { ilPostSite } from './ilpost';
 import { liftWingSite } from './liftwing';
+import { RICETTARIO_HOST, ricettarioSite } from './ricettario';
 import type { Site } from './site';
 import { treccaniSite } from './treccani';
 import { wikidataSite } from './wikidata';
@@ -14,6 +15,8 @@ export const sites: Readonly<Record<string, Site>> = {
   'api.wikimedia.org': liftWingSite,
   'www.treccani.it': treccaniSite,
   'www.ilpost.it': ilPostSite,
+  // A site of none of the three, which the owner may add (PLAN.md task 6.3).
+  [RICETTARIO_HOST]: ricettarioSite,
 };
 
 export type { FixtureRequest, FixtureResponse, Site } from './site';

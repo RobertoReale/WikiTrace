@@ -9,12 +9,12 @@ import { ImportView } from './import/view';
 import { LibraryView } from './library/view';
 import { MapView } from './map/view';
 import { TABS, type TabId } from './router';
+import { SettingsView } from './settings/view';
 import { TrailsView } from './trails/view';
 
 /** What each tab not built yet will do. */
 export const NOT_BUILT: Partial<Record<TabId, string>> = {
   reading: 'The pages you saved to read later.',
-  settings: 'Sites, pause, online lookups, backup, sync and deletion.',
 };
 
 function placeholder(id: TabId): ComponentType {
@@ -39,5 +39,5 @@ export const VIEWS: Views = {
   library: LibraryView,
   reading: placeholder('reading'),
   import: ImportView,
-  settings: placeholder('settings'),
+  settings: SettingsView,
 };

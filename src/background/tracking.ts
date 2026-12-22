@@ -1,6 +1,7 @@
 // Live tracking (BRIEF.md section 7.1): the browser's navigation events, turned into visits by
 // `src/core/navigation.ts` and recorded through `recordVisits`. No content script: `webNavigation`
-// reports every navigation, `tabs` the titles.
+// reports every navigation, `tabs` the titles. After each navigation the tab's toolbar button
+// shows whether the page was read before (`src/core/toolbar.ts`).
 //
 // The page each tab shows lives in `storage.session`, never only in memory: the browser stops the
 // service worker whenever it is idle, and the next event starts a new one that must still know
@@ -11,10 +12,12 @@ import { identifyPage } from '../core/keys';
 import { navigate, parsed, retitle, type Navigation, type TabPage, type Tracking } from '../core/navigation';
 import { DEFAULT_SETTINGS } from '../core/settings';
 import type { CustomSite } from '../core/sites';
-import type { VisitInput } from '../core/visits';
-import { openArchive, type ArchiveDb } from '../db/index';
+import { PLAIN, toolbarState, type ToolbarState } from '../core/toolbar';
+import { displayedVisits, type VisitInput } from '../core/visits';
+import { openArchive, read, type ArchiveDb } from '../db/index';
 import { recordVisits } from '../db/record';
-import { loadSettings } from '../db/settings';
+import { loadTracking } from '../db/settings';
+import { drawToolbar, forgetTab } from './toolbar';
 
 /** The part of `chrome.storage.session` the tracker uses. */
 export interface SessionArea {
@@ -28,8 +31,8 @@ export interface TrackerOptions {
   /** Whether the tab is in an incognito window; null when that cannot be known (the tab is gone). */
   incognito(tabId: number): Promise<boolean | null>;
   archive(): Promise<ArchiveDb>;
-  /** The owner's added sites, passed until task 6.3 stores them. */
-  custom?: readonly CustomSite[];
+  /** Draws the toolbar button of a tab after each navigation of its main frame. */
+  toolbar?: (tabId: number, state: ToolbarState) => void;
   onError?(error: unknown): void;
 }
 
@@ -108,9 +111,10 @@ export class Tracker {
     this.enqueue(async () => {
       const current = await this.page(tabId);
       if (current?.visit === undefined) return;
-      const step = retitle(current, tab.url, title, await this.tracking());
+      const tracking = await this.tracking();
+      const step = retitle(current, tab.url, title, tracking);
       if (step === null) return;
-      await this.apply(tabId, step.page, step.visit);
+      await this.apply(tabId, step.page, step.visit, tracking.custom);
     });
   }
 
@@ -136,7 +140,8 @@ export class Tracker {
 
   private async navigation(details: CommitDetails, sameDocument: boolean): Promise<void> {
     const { tabId } = details;
-    const custom = this.options.custom ?? [];
+    // Read at every navigation: a site the owner adds or pauses counts from the next one.
+    const tracking = await this.tracking();
     const stored = await this.options.session.get([tabKey(tabId), openerKey(tabId)]);
     const shown = stored[tabKey(tabId)];
     const current = isTabPage(shown) ? shown : null;
@@ -158,22 +163,47 @@ export class Tracker {
     let visit: VisitInput | undefined;
     // Nothing of an incognito window is kept, even when the owner allows the extension there.
     // A page of no tracked site needs neither check: the tab then shows nothing.
-    if (identifyPage(details.url, custom) !== null && (await this.options.incognito(tabId)) === false) {
-      ({ page, visit } = navigate(current, nav, await this.tracking(), usesOpener ? opener : undefined));
+    if (identifyPage(details.url, tracking.custom) !== null && (await this.options.incognito(tabId)) === false) {
+      ({ page, visit } = navigate(current, nav, tracking, usesOpener ? opener : undefined));
     }
     if (usesOpener) await this.options.session.remove([openerKey(tabId)]);
-    await this.apply(tabId, page, visit, current);
+    await this.apply(tabId, page, visit, tracking.custom, current);
+    // An address change within the page that keeps it changes nothing on the button.
+    if (page !== current || visit !== undefined) await this.drawToolbar(tabId, page, visit !== undefined);
   }
 
   // Records the visit first: if the worker stops in between, the tab still shows the page before,
   // which loses no visit.
-  private async apply(tabId: number, page: TabPage | null, visit: VisitInput | undefined, before?: TabPage | null): Promise<void> {
-    if (visit !== undefined) await recordVisits(await this.options.archive(), [visit], { custom: this.options.custom ?? [] });
+  private async apply(
+    tabId: number,
+    page: TabPage | null,
+    visit: VisitInput | undefined,
+    custom: readonly CustomSite[],
+    before?: TabPage | null,
+  ): Promise<void> {
+    if (visit !== undefined) await recordVisits(await this.options.archive(), [visit], { custom });
     if (page === null) {
       if (before !== null) await this.options.session.remove([tabKey(tabId)]);
     } else if (page !== before) {
       await this.options.session.set({ [tabKey(tabId)]: page });
     }
+  }
+
+  /**
+   * The revisit icon and the badge, from the page's count once the visit is in: a page not
+   * recorded shows the plain icon, and a step back to a page read before shows the revisit icon
+   * without the tick of a new visit.
+   */
+  private async drawToolbar(tabId: number, page: TabPage | null, recorded: boolean): Promise<void> {
+    const draw = this.options.toolbar;
+    if (draw === undefined) return;
+    if (page === null) {
+      draw(tabId, { ...PLAIN });
+      return;
+    }
+    const visits = await visitsOfPage(await this.options.archive(), page.key);
+    const state = toolbarState(visits);
+    draw(tabId, recorded || state.revisit ? state : { ...PLAIN });
   }
 
   private async page(tabId: number): Promise<TabPage | null> {
@@ -183,15 +213,34 @@ export class Tracker {
   }
 
   private async tracking(): Promise<Tracking> {
-    const custom = this.options.custom ?? [];
     try {
-      return { settings: await loadSettings(await this.options.archive()), custom };
+      return await loadTracking(await this.options.archive());
     } catch (error) {
       // Unreadable settings must not record what the owner may have paused.
       this.options.onError?.(error);
-      return { settings: { ...DEFAULT_SETTINGS, paused: true }, custom };
+      return { settings: { ...DEFAULT_SETTINGS, paused: true }, custom: [] };
     }
   }
+}
+
+/**
+ * The visit count of the page `key` names, through its aliases (a redirect's visits are its
+ * target's), as the interface counts them; null when the archive has no such page.
+ */
+export function visitsOfPage(db: ArchiveDb, key: string): Promise<number | null> {
+  return read(db, ['aliases', 'pages'], async (tx) => {
+    const aliases = tx.objectStore('aliases');
+    let current = key;
+    const seen = new Set([key]);
+    for (;;) {
+      const next = (await aliases.get(current))?.key;
+      if (next === undefined || seen.has(next)) break;
+      seen.add(next);
+      current = next;
+    }
+    const page = await tx.objectStore('pages').get(current);
+    return page === undefined ? null : displayedVisits(page);
+  });
 }
 
 /**
@@ -215,6 +264,7 @@ export function startTracking(): Tracker {
   const tracker = new Tracker({
     session: chrome.storage.session,
     archive,
+    toolbar: drawToolbar,
     incognito: async (tabId) => {
       try {
         return (await chrome.tabs.get(tabId)).incognito;
@@ -240,6 +290,7 @@ export function startTracking(): Tracker {
   });
   chrome.tabs.onRemoved.addListener((tabId) => {
     tracker.tabRemoved(tabId);
+    forgetTab(tabId);
   });
   chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
     tracker.tabReplaced(addedTabId, removedTabId);
