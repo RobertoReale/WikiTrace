@@ -30,6 +30,11 @@
 // address, which the camera frames once the layout is done.
 //
 // A subject's panel opens Focus on it (task 5.5, focus.tsx).
+//
+// Speed (task 5.6, BRIEF.md section 12, docs/performance.md): the renderer is made, and sigma's
+// shaders compiled, while the worker reads and builds; a graph that comes is taken in over tasks
+// of its own (`show`), with the bars above it shown at once so that the canvas keeps its size, and drawn
+// once it has its places.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TopicId } from '../../core/types';
@@ -108,8 +113,14 @@ export function ExploreView() {
   const client = useRef<GraphClient | undefined>(undefined);
   /** Whether the view is still in the page: the renderer loads asynchronously. */
   const alive = useRef(true);
-  /** The graph to draw and its latest positions: what the renderer starts from, and what Redraw draws again. */
-  const drawn = useRef<{ view: GraphView; xy: Float32Array } | undefined>(undefined);
+  /** The graph to draw and its latest positions, once there are any: what the renderer is given, and what Redraw draws again. */
+  const drawn = useRef<{ view: GraphView; xy: Float32Array | undefined } | undefined>(undefined);
+  /** The graph the renderer has been given: `drawn`'s, some tasks after it comes (`show`). */
+  const given = useRef<GraphView | undefined>(undefined);
+  /** The graph on screen: the one given, from its first frame. */
+  const shown = useRef<GraphView | undefined>(undefined);
+  /** Whether a renderer is being made. */
+  const making = useRef(false);
   /** The saved pins, read once as the tab opens. */
   const pins = useRef<Promise<Map<string, Pin>> | undefined>(undefined);
   /** The chosen subject, for the renderer's callbacks, which outlive a render. */
@@ -150,18 +161,51 @@ export function ExploreView() {
   // Worked out again only when the graph or what the renderer hides changes, not the period.
   const visibility = useMemo(() => (view ? visibilityOf(view, filters) : undefined), [view, filters.sites, filters.topics, filters.edges, filters.cluster]);
   const [choiceCounts, setChoiceCounts] = useState<FilterCounts | undefined>(undefined);
-  // Counted after the frame that shows a click (effects run once the page is painted): what each
-  // choice holds can wait for the next frame, the graph cannot.
-  useEffect(() => {
+  /** What `choiceCounts` was last counted for. */
+  const counted = useRef<Visibility | undefined>(undefined);
+  const countChoices = (): void => {
+    counted.current = visibility;
     setChoiceCounts(view && visibility ? filterCounts(view, filters, visibility) : undefined);
+  };
+  // A graph just come is counted before its bars are painted: the counts make them taller, which
+  // would shrink the canvas, and draw the graph a second time, a frame later.
+  useLayoutEffect(() => {
+    if (view) countChoices();
+  }, [view]);
+  // Then counted after the frame that shows a click (effects run once the page is painted): what
+  // each choice holds can wait for the next frame, the graph cannot.
+  useEffect(() => {
+    if (!visibility || counted.current !== visibility) countChoices();
   }, [visibility]);
 
   // Hidden in the frame the click asked for: layout effects run before the browser paints.
   useLayoutEffect(() => {
     if (!view || !visibility) return;
     visible.current = { view, visibility };
-    if (drawn.current?.view === view) renderer.current?.setVisibility(visibility.nodes, visibility.edges);
+    if (given.current === view) renderer.current?.setVisibility(visibility.nodes, visibility.edges);
   }, [visibility]);
+
+  /** Whether the graph to draw is on screen, where the camera can find its subjects. */
+  const showing = (): boolean => renderer.current !== undefined && shown.current !== undefined && shown.current === drawn.current?.view;
+
+  /** Frees the renderer, if there is one, and what it drew. */
+  const killRenderer = (): void => {
+    renderer.current?.kill();
+    renderer.current = undefined;
+    given.current = undefined;
+    shown.current = undefined;
+  };
+
+  /** Shows why the graph cannot be drawn: here, out of reach of the view's error boundary, which sees only rendering. */
+  const fail = (error: unknown): void => {
+    drawn.current = undefined;
+    if (error instanceof WebGLUnavailable) {
+      void client.current?.cancel();
+      setStatus({ kind: 'no-webgl', reason: error.message });
+    } else {
+      setStatus({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
+    }
+  };
 
   /** Writes the chosen subject and the filters in the address, without a new entry in the history. */
   const writeAddress = (): void => {
@@ -207,7 +251,8 @@ export function ExploreView() {
 
   /** Moves to the subject the address names, once the graph has its final places. */
   const flyIfAsked = (): void => {
-    if (!renderer.current) return;
+    // Asked again once the graph is shown.
+    if (!renderer.current || !showing()) return;
     const id = flyTo.current;
     if (id === undefined) {
       // Opened from the Map on one cluster: the camera frames it, once.
@@ -221,21 +266,81 @@ export function ExploreView() {
     else choose(undefined);
   };
 
-  /** Draws the graph to draw, at its latest positions, in a new renderer; or says why it cannot. */
-  const draw = (): void => {
+  /**
+   * Gives the renderer the graph to draw, making the renderer first if there is none, in the
+   * steps of `GraphRenderer.load`, each a task of its own: on `large`, all of them in one task
+   * held the page's thread past BRIEF.md section 12's 500 ms (decision 5.6). Drawn once it has
+   * its places; then said to be drawn (`onDrawn`).
+   */
+  const show = (): void => {
+    const made = renderer.current;
+    const next = drawn.current;
+    if (!next) return;
+    if (!made) {
+      makeRenderer();
+      return;
+    }
+    /** Runs `step` in a task of its own, unless the view was left, the renderer replaced, or another graph came: that one is shown in its turn. */
+    const later = (step: () => void): void => {
+      setTimeout(() => {
+        if (!alive.current || renderer.current !== made || drawn.current !== next) return;
+        try {
+          step();
+        } catch (error) {
+          fail(error);
+        }
+      }, 0);
+    };
+    later(() => {
+      // A first graph is shown whole; a rebuild keeps the camera, unless the period changed.
+      const steps = made.load(next.view, given.current !== undefined && keepCamera.current);
+      keepCamera.current = true;
+      const step = (): void => {
+        if (!steps.next().done) {
+          later(step);
+          return;
+        }
+        given.current = next.view;
+        made.setSelected(chosen.current);
+        if (visible.current?.view === next.view) made.setVisibility(visible.current.visibility.nodes, visible.current.visibility.edges);
+        // The latest places, if any came meanwhile; else the next to come.
+        if (next.xy) made.setPositions(next.xy);
+      };
+      step();
+    });
+  };
+
+  /** The graph given is on screen: the status says so, and the camera moves where the address asks. */
+  const onDrawn = (): void => {
+    if (!alive.current || !given.current || given.current !== drawn.current?.view) return;
+    shown.current = given.current;
+    if (layoutFinal.current) flyIfAsked();
+    setStatus({ kind: 'drawn' });
+  };
+
+  /**
+   * Makes the renderer, with nothing to draw yet, then gives it the graph to draw if one has
+   * come; or says why it cannot. Made as the tab opens, while the worker reads and builds, so that
+   * compiling sigma's shaders is done by the time the graph comes (decision 5.6).
+   */
+  const makeRenderer = (): void => {
+    if (making.current) return;
+    making.current = true;
     Promise.all([loadRenderer(), pins.current ?? readPins()])
+      .then(async (loaded) => {
+        if (alive.current) await loaded[0].warmShaders();
+        return loaded;
+      })
       .then(([{ GraphRenderer }, saved]) => {
         const container = canvas.current;
-        const last = drawn.current;
-        // Left while the renderer loaded, or drawn meanwhile.
-        if (!alive.current || !container || !last || renderer.current) return;
-        renderer.current = GraphRenderer.create(
+        // Left while the renderer loaded, or made meanwhile.
+        if (!alive.current || !container || renderer.current) return;
+        renderer.current = GraphRenderer.blank(
           container,
-          last.view,
-          last.xy,
           theme.peek(),
           {
             onZoom: setZoom,
+            onDrawn,
             onContextLost: () => { setLost(true); },
             onContextRestored: () => { setLost(false); },
             onClickNode: (id) => { choose(id); },
@@ -250,23 +355,15 @@ export function ExploreView() {
           },
           saved,
         );
-        renderer.current.setSelected(chosen.current);
-        if (visible.current?.view === last.view) renderer.current.setVisibility(visible.current.visibility.nodes, visible.current.visibility.edges);
         setZoom(1);
         setLost(false);
-        setStatus({ kind: 'drawn' });
-        if (layoutFinal.current) flyIfAsked();
+        show();
       })
       .catch((error: unknown) => {
-        if (!alive.current) return;
-        drawn.current = undefined;
-        if (error instanceof WebGLUnavailable) {
-          void client.current?.cancel();
-          setStatus({ kind: 'no-webgl', reason: error.message });
-        } else {
-          // Out of reach of the view's error boundary, which sees only rendering.
-          setStatus({ kind: 'failed', message: error instanceof Error ? error.message : String(error) });
-        }
+        if (alive.current) fail(error);
+      })
+      .finally(() => {
+        making.current = false;
       });
   };
 
@@ -274,17 +371,13 @@ export function ExploreView() {
     if (status.kind === 'no-webgl') return undefined;
     alive.current = true;
     pins.current = readPins();
-    // Loaded while the worker builds, so that it is there by the first positions.
-    loadRenderer().catch(() => {
-      // Reported by `draw`, which loads it again.
-    });
     const graphs = new GraphClient({
       report: () => {
         // Shown by the view itself (onFailed), with its own Retry.
       },
     });
     client.current = graphs;
-    /** A graph received whose first positions have not arrived yet. */
+    /** A graph received in place of the one drawn, whose first positions have not arrived yet. */
     let pending: GraphView | undefined;
     handlers.current = {
       onProgress: (stage) => {
@@ -295,14 +388,21 @@ export function ExploreView() {
       onGraph: (graph) => {
         setCounts(graph.counts);
         if (graph.nodes.length === 0) {
-          renderer.current?.kill();
-          renderer.current = undefined;
+          killRenderer();
           drawn.current = undefined;
           setView(undefined);
           setStatus({ kind: 'empty' });
           return;
         }
-        pending = graph;
+        if (drawn.current) {
+          // The last graph stays drawn until this one has its places.
+          pending = graph;
+          return;
+        }
+        // The first one: given to the renderer while the worker places it.
+        drawn.current = { view: graph, xy: undefined };
+        setView(graph);
+        show();
       },
       onPositions: ({ xy, completed, total, final }) => {
         setLayout({ completed, total, final });
@@ -312,19 +412,11 @@ export function ExploreView() {
           pending = undefined;
           drawn.current = { view: graph, xy };
           setView(graph);
-          if (renderer.current) {
-            // A rebuild: the owner stays where they were looking, unless the period changed.
-            renderer.current.setGraph(graph, xy, keepCamera.current);
-            keepCamera.current = true;
-            renderer.current.setSelected(chosen.current);
-            setStatus({ kind: 'drawn' });
-          } else {
-            keepCamera.current = true;
-            draw();
-          }
+          show();
         } else if (drawn.current) {
           drawn.current.xy = xy;
-          renderer.current?.setPositions(xy);
+          // A graph the renderer has not been given yet is given with the latest positions.
+          if (given.current === drawn.current.view) renderer.current?.setPositions(xy);
         }
         if (final) flyIfAsked();
       },
@@ -333,8 +425,7 @@ export function ExploreView() {
       },
       onFailed: (message) => {
         // Retry draws the graph anew.
-        renderer.current?.kill();
-        renderer.current = undefined;
+        killRenderer();
         drawn.current = undefined;
         pending = undefined;
         setView(undefined);
@@ -343,12 +434,12 @@ export function ExploreView() {
       },
     };
     graphs.build(buildFiltersOf(filtering.current), handlers.current);
+    makeRenderer();
     return () => {
       alive.current = false;
       graphs.dispose();
       client.current = undefined;
-      renderer.current?.kill();
-      renderer.current = undefined;
+      killRenderer();
     };
     // Built once per visit to the tab, and again after a change of topic or of period.
   }, []);
@@ -367,7 +458,7 @@ export function ExploreView() {
       const id = state.subject;
       if (id === chosen.current) return;
       if (id === undefined) choose(undefined);
-      else if (layoutFinal.current && renderer.current) choose(id, true);
+      else if (layoutFinal.current && showing()) choose(id, true);
       else flyTo.current = id;
     };
     addEventListener('hashchange', follow);
@@ -414,9 +505,8 @@ export function ExploreView() {
   };
 
   const redraw = (): void => {
-    renderer.current?.kill();
-    renderer.current = undefined;
-    if (drawn.current) draw();
+    killRenderer();
+    if (drawn.current) makeRenderer();
   };
 
   /** Saves the owner's topic for the chosen subject, colours it at once, and rebuilds the graph with it. */
@@ -441,7 +531,12 @@ export function ExploreView() {
   const panelOpen = status.kind === 'drawn' && node !== undefined;
   /** An empty graph because of the period, not of the archive. */
   const emptyPeriod = status.kind === 'empty' && hasPeriod(filters);
-  const caps = status.kind === 'drawn' && counts !== undefined ? capsNote(counts) : '';
+  /**
+   * Whether there is a graph to draw, drawn or not yet. The bars above it take their room from
+   * then on: once it is drawn, they would shrink its canvas, and sigma would draw it all again.
+   */
+  const arrived = status.kind === 'drawn' || (status.kind === 'building' && view !== undefined);
+  const caps = arrived && counts !== undefined ? capsNote(counts) : '';
 
   return (
     <section class="explore" aria-label="Subject graph">
@@ -458,7 +553,7 @@ export function ExploreView() {
           )}
           {status.kind === 'drawn' && updating && <span class="graph-updating"> · Updating the graph…</span>}
         </p>
-        {status.kind === 'drawn' && (
+        {arrived && (
           <div class="graph-camera" role="group" aria-label="Camera">
             <button type="button" class="btn-secondary" aria-label="Zoom in" onClick={() => renderer.current?.zoomIn()}>
               +
@@ -475,7 +570,7 @@ export function ExploreView() {
         )}
       </div>
       {caps !== '' && <p class="graph-caps">{caps}</p>}
-      {(status.kind === 'drawn' || emptyPeriod) && (
+      {(arrived || emptyPeriod) && (
         <FilterBar
           view={view}
           filters={filters}

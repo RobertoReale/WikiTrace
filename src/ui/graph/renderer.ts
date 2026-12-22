@@ -30,11 +30,17 @@
 //
 // Focus (PLAN.md task 5.5) draws one subject's surroundings with the same renderer, every subject
 // labelled, its centre marked (`highlight`), and no clusters' names (`RendererOptions`).
+//
+// Speed (PLAN.md task 5.6): Explore makes its renderer with `blank` before there is a graph, after
+// `warmShaders`, and gives it the graph by `load`, over three tasks, drawn once it has its places:
+// on `large` no task of the page's thread then holds it for long (docs/performance.md).
 
 import Graph from 'graphology';
 import Sigma, { DEFAULT_STYLES } from 'sigma';
+import { DEFAULT_EDGE_PRIMITIVES, DEFAULT_NODE_PRIMITIVES, generateEdgeProgram, generateNodeProgram } from 'sigma/primitives';
+import { pathLine } from 'sigma/rendering';
 import type { PageTopic } from '../../core/topics';
-import { EDGE_TYPES, type EdgeType } from '../../graph/build';
+import { EDGE_TYPES, type EdgeCounts, type EdgeType } from '../../graph/build';
 import type { GraphView } from '../../worker/protocol';
 import type { Theme } from '../theme';
 import { CLUSTER_NAMES_FROM_RATIO, clusterCentres, edgeSize, NAMED_CLUSTER_MIN_SIZE, nodeSize, placeClusterNames, type NameCandidate } from './drawing';
@@ -86,6 +92,11 @@ type GraphAttributes = SubjectGraph extends Graph<NodeAttributes, EdgeAttributes
 
 type SubjectSigma = Sigma<NodeAttributes, EdgeAttributes, GraphAttributes, FadeState, FadeState>;
 
+/** Sigma 4.1.2's private method that indexes every edge of its graph, which `load` calls a task after the subjects. */
+interface SigmaIndexing {
+  addAllEdges(): void;
+}
+
 export interface RendererEvents {
   /** A subject was clicked (not dragged). */
   onClickNode?(id: string): void;
@@ -93,6 +104,8 @@ export interface RendererEvents {
   onPinned?(id: string, pin: Pin): void;
   /** The camera moved: `zoom` is 1 for the whole graph, 2 for twice as close. */
   onZoom?(zoom: number): void;
+  /** The graph last given by `setGraph` is on screen: told once for each, in a task of its own. */
+  onDrawn?(): void;
   /** The browser took the WebGL context away; the picture is gone until it is restored. */
   onContextLost?(): void;
   /** The context is back and the picture with it. */
@@ -127,6 +140,67 @@ function stylesOf(palette: GraphPalette) {
   };
 }
 
+/**
+ * What sigma compiles shaders for: its defaults, less the path of an edge that loops on one
+ * subject, which the graph never has (build.ts drops an edge whose ends are one subject). Each
+ * path is compiled into every edge program: with the loop, linking them took some 440 ms of the
+ * page's thread on a cold GPU cache, without it some 130 ms (decision 5.6).
+ */
+const PRIMITIVES = {
+  nodes: DEFAULT_NODE_PRIMITIVES,
+  edges: { ...DEFAULT_EDGE_PRIMITIVES, paths: [pathLine()] },
+};
+
+const NO_EDGES: EdgeCounts = { trail: 0, link: 0, about: 0, shared: 0 };
+
+/** What a renderer made by `blank` holds until it is given a graph. */
+const NOTHING: GraphView = {
+  nodes: [],
+  edges: { source: new Uint32Array(0), target: new Uint32Array(0), type: new Uint8Array(0), weight: new Float32Array(0) },
+  clusters: [],
+  counts: {
+    subjects: 0,
+    shownSubjects: 0,
+    otherPages: 0,
+    edgesFound: NO_EDGES,
+    edgesOfHiddenSubjects: NO_EDGES,
+    edgesPruned: NO_EDGES,
+    edgesOverCap: NO_EDGES,
+    edgesShown: NO_EDGES,
+  },
+};
+
+const NO_POSITIONS = new Float32Array(0);
+
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * Compiles sigma's shaders ahead of a renderer, those of the subjects and those of the edges in a
+ * task each. Sigma compiles its fourteen programs in its constructor, waiting for each: some 0.33 s
+ * of the page's thread that cannot be split, 0.4 to 0.7 s with what is around it. The browser
+ * keeps what it compiled for any context that asks for the same, so after this the constructor
+ * finds them made (decision 5.6). If it cannot, nothing is lost but the head start.
+ */
+export async function warmShaders(): Promise<void> {
+  await nextTask();
+  const gl = document.createElement('canvas').getContext('webgl2', { antialias: false, depth: true });
+  if (!gl) return;
+  // Asked for its settings only as it draws, which these programs never do.
+  const nobody = undefined as unknown as Sigma;
+  try {
+    generateNodeProgram(gl, null, nobody, PRIMITIVES.nodes, true);
+    await nextTask();
+    generateEdgeProgram(gl, null, nobody, PRIMITIVES.edges, true, PRIMITIVES.nodes);
+    await nextTask();
+  } catch (error) {
+    console.warn('The shaders could not be compiled ahead', error);
+  } finally {
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+  }
+}
+
 const SETTINGS = {
   // Sizes in pixels, growing with the square root of the zoom, rather than in graph units.
   itemSizesReference: 'screen',
@@ -146,6 +220,7 @@ function edgeKeysOf(view: GraphView): string[] {
   return Array.from({ length: view.edges.source.length }, (_, e) => String(e));
 }
 
+/** `view` made into sigma's graph, its subjects at the positions `xy`, the pinned ones at their pins. */
 function graphOf(view: GraphView, xy: Float32Array, pins: Pins): SubjectGraph {
   const graph: SubjectGraph = new Graph({ type: 'mixed', multi: true, allowSelfLoops: true });
   view.nodes.forEach((node, index) => {
@@ -161,14 +236,14 @@ function graphOf(view: GraphView, xy: Float32Array, pins: Pins): SubjectGraph {
   });
   const { source, target, type, weight } = view.edges;
   for (let e = 0; e < source.length; e++) {
-    const from = view.nodes[source[e] ?? -1]?.id;
-    const to = view.nodes[target[e] ?? -1]?.id;
+    const start = view.nodes[source[e] ?? -1]?.id;
+    const end = view.nodes[target[e] ?? -1]?.id;
     const kind = EDGE_TYPES[type[e] ?? -1];
-    if (from === undefined || to === undefined || kind === undefined) continue;
+    if (start === undefined || end === undefined || kind === undefined) continue;
     const attributes: EdgeAttributes = { size: edgeSize(weight[e] ?? 0), kind };
     // `shared` is the only edge with no direction; the others are drawn alike, without arrows.
-    if (kind === 'shared') graph.addUndirectedEdgeWithKey(String(e), from, to, attributes);
-    else graph.addDirectedEdgeWithKey(String(e), from, to, attributes);
+    if (kind === 'shared') graph.addUndirectedEdgeWithKey(String(e), start, end, attributes);
+    else graph.addDirectedEdgeWithKey(String(e), start, end, attributes);
   }
   return graph;
 }
@@ -212,6 +287,16 @@ export class GraphRenderer {
   private dropped = false;
   private lost = false;
   private killed = false;
+  /** Whether sigma draws nothing for now: it holds a graph whose places are not known yet (`hold`). */
+  private held = false;
+  /** Whether the graph last given has not been on screen yet. */
+  private undrawn = false;
+  /** Counts the graphs given: a `load` given another graph after it stops. */
+  private loads = 0;
+  /** Whether the graph given has its places: from `setGraph`, or from `setPositions` after a `load`. */
+  private placed = false;
+  /** Whether sigma has indexed the subjects of the graph given but not its edges yet (`load`). */
+  private edgesLater = false;
   /** Whether clusters' names are written over the graph (`RendererOptions.clusterNames`). */
   private readonly clusterNames: boolean;
   /** The subject marked by `highlight`, if any. */
@@ -224,6 +309,18 @@ export class GraphRenderer {
   static create(container: HTMLElement, view: GraphView, xy: Float32Array, theme: Theme, events: RendererEvents = {}, pins: Pins = new Map(), options: RendererOptions = {}): GraphRenderer {
     if (!canDraw()) throw new WebGLUnavailable('This browser has WebGL turned off.');
     return new GraphRenderer(container, view, xy, theme, events, pins, options);
+  }
+
+  /**
+   * A renderer with nothing to draw yet, which `load` gives a graph. Making one compiles sigma's
+   * shaders, the costliest part of a renderer that does not grow with the graph: Explore makes it
+   * while the worker builds, so that a graph, when it comes, costs the page's thread only the work
+   * of its own size (decision 5.6). It does not ask `canDraw` first, as `create` does: that makes a
+   * WebGL context of its own, some 50 ms in the one task that already compiles every shader, and
+   * the view asked as the tab opened. Without WebGL, sigma's own failure throws `WebGLUnavailable`.
+   */
+  static blank(container: HTMLElement, theme: Theme, events: RendererEvents = {}, pins: Pins = new Map(), options: RendererOptions = {}): GraphRenderer {
+    return new GraphRenderer(container, NOTHING, NO_POSITIONS, theme, events, pins, options);
   }
 
   private constructor(
@@ -244,6 +341,7 @@ export class GraphRenderer {
     this.centres = clusterCentres(xy, this.clusterOf, view.clusters.length);
     try {
       this.sigma = new Sigma(graphOf(view, xy, this.pins), container, {
+        primitives: PRIMITIVES,
         styles: stylesOf(PALETTES[theme]),
         settings: options.labelAll === true ? { ...SETTINGS, labelRenderedSizeThreshold: 0 } : SETTINGS,
         customNodeState: { isFaded: false },
@@ -258,6 +356,12 @@ export class GraphRenderer {
     this.names.setAttribute('aria-hidden', 'true');
     this.sigma.on('afterRender', () => {
       this.placeNames();
+      if (!this.undrawn) return;
+      this.undrawn = false;
+      // In a task of its own: the first frame of a large graph is work enough for one.
+      setTimeout(() => {
+        if (!this.killed) this.events.onDrawn?.();
+      }, 0);
     });
     if (options.labelAll === true) {
       // Sigma 4.1.2 lays out a frame's labels before it makes the glyphs they need, so the labels
@@ -322,20 +426,47 @@ export class GraphRenderer {
     return this.lost;
   }
 
-  /** Moves every node to `xy`, in the order of the graph's nodes, without rebuilding anything; pinned and dragged ones stay. */
+  /** Moves every node to `xy`, in the order of the graph's nodes, without rebuilding anything; pinned ones to their pins, dragged ones stay. */
   setPositions(xy: Float32Array): void {
     if (this.killed || xy.length !== this.view.nodes.length * 2) return;
     this.xy = xy;
+    this.placed = true;
     this.sigma.getGraph().updateEachNodeAttributes(
       (key, attributes) => {
-        if (this.pins.has(key) || this.sigma.getNodeState(key).isDragged) return attributes;
-        attributes.x = xy[2 * attributes.index] ?? attributes.x;
-        attributes.y = xy[2 * attributes.index + 1] ?? attributes.y;
+        if (this.sigma.getNodeState(key).isDragged) return attributes;
+        // A pin made after the graph was made into sigma's (`load`) places its subject too.
+        const pin = this.pins.get(key);
+        attributes.x = pin?.x ?? xy[2 * attributes.index] ?? attributes.x;
+        attributes.y = pin?.y ?? xy[2 * attributes.index + 1] ?? attributes.y;
         return attributes;
       },
       { attributes: ['x', 'y'] },
     );
     this.updateCentres();
+    this.release();
+  }
+
+  /**
+   * Keeps sigma from drawing until `release`. Sigma 4.1.2 draws a graph as soon as it is given,
+   * in the same task as it indexes it, and has no way to be asked not to: its own `render` is
+   * stood in for meanwhile (decision 5.6).
+   */
+  private hold(): void {
+    this.held = true;
+    (this.sigma as unknown as { render?: () => void }).render = () => {
+      // Drawn by `release`.
+    };
+  }
+
+  /** Lets sigma draw again, from the next frame, once the graph given has its places. */
+  private release(): void {
+    if (!this.held || !this.placed) return;
+    this.held = false;
+    delete (this.sigma as unknown as { render?: () => void }).render;
+    // Drawn here rather than by sigma's own schedule, which takes a frame held for one still to come.
+    requestAnimationFrame(() => {
+      if (!this.killed && !this.held) this.sigma.refresh({ partialGraph: {}, skipIndexation: true });
+    });
   }
 
   /** Each cluster's centre among its subjects shown: a cluster the filters hide whole has none, and no name. */
@@ -347,11 +478,50 @@ export class GraphRenderer {
   }
 
   /**
-   * Draws another graph in place of this one, at the positions `xy`. Shows all of it, unless
-   * `keepCamera`: then the camera stays where the owner left it, as after a change of topic.
+   * Draws another graph in place of this one, at the positions `xy`, from the next frame. Shows
+   * all of it, unless `keepCamera`: then the camera stays where the owner left it. For a graph
+   * of Focus's size; Explore's is given by `load`.
    */
   setGraph(view: GraphView, xy: Float32Array, keepCamera = false): void {
     if (this.killed) return;
+    this.loads++;
+    this.install(view, xy, graphOf(view, xy, this.pins), keepCamera);
+    this.placed = true;
+    this.release();
+  }
+
+  /**
+   * Takes `view` in place of this graph in three steps, which the caller runs a task apart: made
+   * into sigma's graph, some 0.1 to 0.25 s of the page's thread on `large`; its subjects indexed by
+   * sigma; then its edges, some 0.1 to 0.3 s. In one task, with the message that brought the graph,
+   * they held the thread past BRIEF.md section 12's 500 ms, and sigma's indexing alone came near
+   * it on a busy machine (decision 5.6). It is drawn once `setPositions` has given
+   * its places, from the next frame; until then what was drawn stays on screen, but does not
+   * follow the camera. Shows all of it, unless `keepCamera`. Another graph given meanwhile ends
+   * the steps.
+   */
+  *load(view: GraphView, keepCamera = false): Generator<undefined, void, undefined> {
+    if (this.killed) return;
+    const load = ++this.loads;
+    const graph = graphOf(view, NO_POSITIONS, this.pins);
+    yield;
+    if (this.ended(load)) return;
+    this.install(view, NO_POSITIONS, graph, keepCamera, true);
+    this.placed = false;
+    yield;
+    if (this.ended(load)) return;
+    this.edgesLater = false;
+    (this.sigma as unknown as SigmaIndexing).addAllEdges();
+    this.settle(view, graph);
+  }
+
+  /** Whether the `load` counted `load` is over: the renderer was killed, or given another graph since. */
+  private ended(load: number): boolean {
+    return this.killed || this.loads !== load;
+  }
+
+  /** Hands sigma `graph`, `view`'s, held from drawing until `release`. */
+  private install(view: GraphView, xy: Float32Array, graph: SubjectGraph, keepCamera: boolean, edgesLater = false): void {
     this.view = view;
     this.xy = xy;
     this.clusterOf = Uint32Array.from(view.nodes, (node) => node.cluster);
@@ -359,13 +529,32 @@ export class GraphRenderer {
     const camera = this.sigma.getCamera().getState();
     // Unmarked before it goes, in case sigma keeps a state by the subject's id.
     this.highlight(undefined);
-    const graph = graphOf(view, xy, this.pins);
-    this.sigma.setGraph(graph);
+    this.hold();
+    this.undrawn = true;
+    // Sigma indexes a graph given all at once, in `refresh`: its edges are left to `load`'s next
+    // step by standing in for the private method that indexes them all, which that step then calls.
+    const indexing = this.sigma as unknown as SigmaIndexing;
+    this.edgesLater = edgesLater;
+    if (edgesLater) {
+      indexing.addAllEdges = () => {
+        // Indexed by `load`.
+      };
+    }
+    try {
+      this.sigma.setGraph(graph);
+    } finally {
+      if (edgesLater) delete (indexing as Partial<SigmaIndexing>).addAllEdges;
+    }
     // Sigma 4.1.2's `setGraph` leaves its node-drag manager on the old graph, so a drag after a
     // rebuild moved a node nobody draws (decision 5.2). Pointed at the new one while that lasts.
     const internals = (this.sigma as unknown as { internals?: { dragManager?: { graph?: unknown } } }).internals;
     if (internals?.dragManager && 'graph' in internals.dragManager) internals.dragManager.graph = graph;
     this.sigma.getCamera().setState(keepCamera ? camera : { x: 0.5, y: 0.5, ratio: 1, angle: 0 });
+    if (!edgesLater) this.settle(view, graph);
+  }
+
+  /** The rest of `install`, once sigma has indexed the graph's edges. */
+  private settle(view: GraphView, graph: SubjectGraph): void {
     if (this.hovered !== undefined && !graph.hasNode(this.hovered)) this.hovered = undefined;
     if (this.selected !== undefined && !graph.hasNode(this.selected)) this.selected = undefined;
     // A new graph starts with everything shown; the view filters it again.
@@ -442,10 +631,24 @@ export class GraphRenderer {
   /** Moves the camera to the subject `id`, zooming in if it is far out. */
   focusNode(id: string): void {
     if (this.killed || !this.sigma.getGraph().hasNode(id)) return;
-    const data = this.sigma.getNodeDisplayData(id);
-    if (!data) return;
-    const camera = this.sigma.getCamera();
-    void camera.animate({ x: data.x, y: data.y, ratio: Math.min(camera.ratio, FOCUS_RATIO) }, { duration: FOCUS_MS });
+    this.whenDrawn(() => {
+      const data = this.sigma.getNodeDisplayData(id);
+      if (!data) return;
+      const camera = this.sigma.getCamera();
+      void camera.animate({ x: data.x, y: data.y, ratio: Math.min(camera.ratio, FOCUS_RATIO) }, { duration: FOCUS_MS });
+    });
+  }
+
+  /**
+   * Runs `move`, a move of the camera, once sigma has drawn the latest positions. The camera moves
+   * by sigma's display data, which are those of the last frame drawn: a move asked for with the
+   * layout's final positions, as when the address names a subject, aimed where the subject was.
+   */
+  private whenDrawn(move: () => void): void {
+    this.sigma.once('afterRender', () => {
+      if (!this.killed) move();
+    });
+    this.sigma.scheduleRender();
   }
 
   /** Colours the subject `id` in `topic` at once, before the rebuild that the change of topic starts. */
@@ -474,6 +677,8 @@ export class GraphRenderer {
    */
   private showNeighbourhood(force = false): void {
     if (this.killed) return;
+    // Sigma has no state for edges it has not indexed: `settle` shows them once it has.
+    if (this.edgesLater) return;
     const focus = this.hovered ?? this.selected;
     if (focus === this.focused && !force) return;
     this.focused = focus;
@@ -498,7 +703,11 @@ export class GraphRenderer {
    * cluster (PLAN.md task 5.4); the whole graph when they show none.
    */
   fitShown(): void {
-    if (this.killed) return;
+    if (!this.killed) this.whenDrawn(() => { this.frame(); });
+  }
+
+  /** `fitShown`, on the positions drawn. */
+  private frame(): void {
     let left = Infinity;
     let right = -Infinity;
     let top = Infinity;

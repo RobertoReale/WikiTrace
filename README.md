@@ -143,6 +143,7 @@ npx playwright install chromium     # once: the browser the end-to-end tests dri
 | `npm run lint` | ESLint over `src/`, `tests/` and `scripts/`; any warning fails it |
 | `npm test` | Unit tests (Vitest) in `tests/unit/` |
 | `npm run e2e` | End-to-end tests (Playwright) that load `build/chrome` into Chromium on a temporary profile, on the offline bench: run the build first |
+| `npm run perf` | The graph's timing suite (`tests/e2e/performance.spec.ts`, BRIEF.md section 12), which `npm run e2e` leaves out; its numbers go into `docs/performance.md` |
 | `npm run preview` | Builds, then copies `build/chrome/` to `preview/chrome/` |
 
 To try version 2 in Chrome, run `npm run preview` and load the folder `preview/chrome` with
