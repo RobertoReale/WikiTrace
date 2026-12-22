@@ -1276,6 +1276,83 @@ a.btn-secondary {
   word-break: break-all;
 }
 
+/* ─── Reading list ───────────────────────────────────────────────────────── */
+
+.reading {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 1100px;
+}
+
+.reading-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+}
+
+.reading-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 12em 11em auto;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.reading-item:last-child {
+  border-bottom: 0;
+}
+
+.reading-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.reading-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.reading-title:hover {
+  text-decoration: underline;
+}
+
+.reading-item.is-read .reading-title {
+  color: var(--text2);
+  font-weight: normal;
+}
+
+.reading-meta,
+.reading-status {
+  color: var(--text3);
+  font-size: 12px;
+}
+
+.reading-category {
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+  color: var(--text);
+  font: inherit;
+}
+
+.reading-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
 /* ─── Trails ─────────────────────────────────────────────────────────────── */
 
 .trails {

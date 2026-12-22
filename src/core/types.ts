@@ -169,13 +169,22 @@ export interface Removed {
   at: number;
 }
 
-/** Store `reading`, keyed by `key`: the reading list. */
+/**
+ * Store `reading`, keyed by `key`: the reading list. `key` is the page's key, or, for an address
+ * no tracked site claims, the address itself (src/db/reading.ts). An entry is read once its page
+ * has a visit after `savedAt` (after `unreadAt` once marked unread), or when marked read by hand.
+ */
 export interface ReadingEntry {
   key: string;
   title: string;
   url: string;
+  /** The owner's; empty for none. */
   category: string;
   savedAt: number;
+  /** When the owner marked it read by hand. */
+  readAt?: number;
+  /** When the owner marked it unread by hand: only a visit after it marks it read again. */
+  unreadAt?: number;
 }
 
 /** Stores `derived` and `meta`, keyed by `name`. */

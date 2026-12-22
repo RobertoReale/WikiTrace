@@ -197,7 +197,7 @@ Runtime dependencies: `preact`, `@preact/signals`, `idb`, `graphology`,
 | `jobs` | `key` + step | enrichment queue: `state`, `attempts`, `notBefore`, `host`, `lastVisit`, `version` |
 | `overrides` | `key` | the owner's topic for a page; the owner's name for a cluster |
 | `removed` | `key` | when the owner removed the page |
-| `reading` | `key` | title, url, category, `savedAt` |
+| `reading` | `key` | title, url, category, `savedAt`, `readAt?` and `unreadAt?` (marked by hand) |
 | `derived` | name | cached graph: positions, cluster ids and names |
 | `meta` | name | schema version, settings, import cursors, last sync, the enrichment queue's state, concept matches by text |
 

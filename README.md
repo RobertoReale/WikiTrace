@@ -259,8 +259,7 @@ same as once, and nothing is written before the whole file is read.
 
 The dashboard (`src/ui/`, BRIEF.md section 11) is Preact with signals. Each tab has an address
 in the hash (`dashboard.html#/library`), so Back, Forward and reload keep the tab; the tabs are
-listed in `src/ui/router.ts` and their views in `src/ui/views.tsx`, where a tab not built yet
-shows a placeholder until the task that builds it replaces it. Each view renders inside its own
+listed in `src/ui/router.ts` and their views in `src/ui/views.tsx`. Each view renders inside its own
 error boundary (`src/ui/boundary.tsx`), so a view that fails shows its message with Retry and
 the other tabs go on working. `showToast` (`src/ui/toasts.tsx`) and `confirmAction`
 (`src/ui/confirm.tsx`, a native `<dialog>`) are for any view, and `EmptyState`
@@ -521,6 +520,19 @@ owner adds are kept in the archive (`src/db/sites.ts`) and read by live tracking
 navigation, so a site added in the popup or in Settings is recorded from the next visit. The
 Settings tab holds the pause, a switch per site and the added sites; removing one asks whether
 its pages go too, with Undo either way.
+
+The Reading list (`src/ui/reading/`, `src/db/reading.ts`) holds the pages saved from the popup,
+of any site, and those version 1's export or storage brings. A page of a tracked site is kept
+under its page key; any other address under the address itself, without its fragment, and saving
+a page already there, under either key, adds nothing. The tab searches titles, categories and
+sites without accents, filters by category, site and whether read, and sorts by date saved,
+title, site or category; the category is changed in place, and an entry is removed with Undo.
+An entry is read once its page has a visit after it was saved: the list works this out from the
+visits when it reads them, through the visits' index on `[page, time]`, so recording a visit
+writes nothing to the list, and an entry saved before its site was tracked finds its page by its
+address. Marked read by hand, it stays read; marked unread, only a later visit marks it read
+again. Version 1 marked an entry read by deleting it and writing a Wikipedia page record for any
+site; nothing of the kind is written here.
 
 Technical decisions are logged in `docs/decisions.md`.
 
