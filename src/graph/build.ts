@@ -277,7 +277,8 @@ function subjectLabel({ page, facts }: PageEntry): string {
   if (facts?.title !== undefined) return facts.title;
   if (page.site === 'wikipedia' && page.kind === 'article') {
     const title = /^wiki:[^:]+:(.+)$/u.exec(page.key)?.[1];
-    if (title !== undefined) return title;
+    // An underscore in a Wikipedia title is a space.
+    if (title !== undefined) return title.replaceAll('_', ' ');
   }
   return withoutSiteName(page.title, page.site);
 }
