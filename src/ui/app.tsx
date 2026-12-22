@@ -1,6 +1,6 @@
 // The dashboard's shell: the header with the archive's counts and the theme, the status line of
-// online lookups, the tabs, the view of the current tab inside its own error boundary, toasts and
-// the confirm dialog.
+// online lookups, the reminder to back up when it is due, the tabs, the view of the current tab
+// inside its own error boundary, toasts and the confirm dialog.
 
 import { render } from 'preact';
 import { Boundary } from './boundary';
@@ -9,6 +9,7 @@ import { COUNT_STORES, countBySite } from './counts';
 import { useArchive } from './archive';
 import { Lookups } from './lookups';
 import { currentTab, hrefOf, TABS } from './router';
+import { BackupReminder } from './settings/backup';
 import { chooseTheme, THEME_CHOICES, themeChoice, type ThemeChoice } from './theme';
 import { Toasts } from './toasts';
 import { VIEWS, type Views } from './views';
@@ -78,6 +79,9 @@ function App({ views }: { views: Views }) {
       </header>
       <Boundary name="Online lookups">
         <Lookups />
+      </Boundary>
+      <Boundary name="The backup reminder">
+        <BackupReminder />
       </Boundary>
       <nav class="tabs" aria-label="Views">
         {TABS.map((t) => (

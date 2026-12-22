@@ -1530,3 +1530,56 @@ a.btn-secondary {
   flex-basis: 100%;
   color: var(--danger-text);
 }
+
+/* ─── Settings (PLAN.md task 6.5: lookups, backup, deletion) ─────────────── */
+
+.settings-sent {
+  margin-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-file {
+  position: relative;
+  cursor: pointer;
+}
+
+/* The file field is the label's own: the label looks like a button and opens the browser's picker. */
+.settings-file input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.settings-file:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-question input[type='text'] {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+  color: var(--text);
+  font: inherit;
+}
+
+/* The reminder to back up, under the status line of lookups. */
+.backup-reminder {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 6px 20px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg1);
+  font-size: 13px;
+}
+
+/* Explore's "Save as PNG", beside the camera's buttons. */
+.graph-save {
+  margin-left: 6px;
+}

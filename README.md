@@ -534,6 +534,24 @@ address. Marked read by hand, it stays read; marked unread, only a later visit m
 again. Version 1 marked an entry read by deleting it and writing a Wikipedia page record for any
 site; nothing of the kind is written here.
 
+Settings (`src/ui/settings/`) also holds the switch for online lookups, with what each one sends,
+in plain words; the backup; and "Delete everything". "Download a backup" saves one JSON file
+(`src/core/backup.ts`): the pages, visits, aliases, topic overrides and cluster names, removals,
+reading list and custom sites, the settings without any secret (named one by one, so a token or
+passphrase added later is never exported) and a format version. Enrichment is not in it: the queue
+looks the pages up again. "Import a backup" merges the file into the archive in one transaction
+with `mergeArchive` in `src/db/record.ts`, through the pure `mergeRecords` of `src/core/merge.ts`,
+which sync will use too: visits are united under the 2-second rule, a removal keeps its latest
+time and drops the visits it covers, and an override or a reading-list entry is settled by time,
+the newest winning (an override records when the owner set it, and one taken away is kept, dated,
+so that an older copy does not bring it back). Merging twice changes nothing, and the order of
+the two copies does not matter. A file from a newer version is refused before anything is
+written. The file's settings are taken only by an archive that has none of its own, as after
+"Delete everything", which empties every store once the owner has typed a word, and offers a
+backup first. Over every view, a reminder offers a backup when the last one, or without one the
+oldest visit, is more than 30 days old; "Later" puts it off for a week. Explore's "Save as PNG"
+saves the graph as it is drawn.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

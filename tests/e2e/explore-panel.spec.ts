@@ -245,9 +245,9 @@ test('Explore asks why: a subject\'s panel, its connections and their reasons, a
     await expect
       .poll(async () => (await shot(page, colours)).middle[1] ?? 0, { message: 'the subject turns to the colour of History & war' })
       .toBeGreaterThanOrEqual(SUBJECT_PIXELS_MIN);
-    // Written on each of its pages.
+    // Written on each of its pages, with when, which a merge settles by (src/core/merge.ts).
     for (const key of ['wiki:it:Velatura', 'wiki:en:Sail_plan', 'treccani:enciclopedia/velatura']) {
-      expect(await archiveRecord(page, 'overrides', key)).toEqual({ key, topic: 'history' });
+      expect(await archiveRecord(page, 'overrides', key)).toEqual({ key, topic: 'history', at: expect.any(Number) });
     }
     await settled(page);
     await expect(panel(page).locator('.panel-topic-name')).toHaveText('History & war');

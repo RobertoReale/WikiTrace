@@ -85,20 +85,22 @@ export function loadSubject(db: ArchiveDb, keys: readonly string[]): Promise<Sub
   });
 }
 
-/** Gives every page of `keys` the topic `topic`, or takes the owner's topic away from them when it is undefined. */
-export function setSubjectTopic(db: ArchiveDb, keys: readonly string[], topic: TopicId | undefined): Promise<void> {
+/**
+ * Gives every page of `keys` the topic `topic`, or takes the owner's topic away from them when it
+ * is undefined, dated `at`. A record left without a topic is kept with its time, the cluster names
+ * and version 1's categories that share the store included: a merge with an older backup then
+ * knows the owner took the topic away (src/core/merge.ts).
+ */
+export function setSubjectTopic(db: ArchiveDb, keys: readonly string[], topic: TopicId | undefined, at: number = Date.now()): Promise<void> {
   return write(db, ['overrides'], async (tx) => {
     const store = tx.objectStore('overrides');
     await Promise.all(
       keys.map(async (key) => {
         const current = await store.get(key);
-        const next: Override = { ...current, key };
+        const next: Override = { ...current, key, at };
         if (topic === undefined) delete next.topic;
         else next.topic = topic;
-        // A record left with nothing but its key says nothing: the cluster names and version 1's
-        // categories that share the store stay.
-        if (Object.keys(next).length === 1) await store.delete(key);
-        else await store.put(next);
+        await store.put(next);
       }),
     );
   });
