@@ -491,6 +491,22 @@ the search; in the table the arrows, Page Up, Page Down, Home and End move betwe
 selects, Ctrl+A selects every row shown, Delete removes, Escape clears the selection, Tab reaches
 the controls of the row in focus, and Ctrl+Z undoes the last removal while its message is shown.
 
+Trails (`src/ui/trails/`, BRIEF.md section 11) shows the reading sessions, newest first. The
+split and the trees are pure (`src/core/sessions.ts`): visits more than 30 minutes apart are in
+different sessions, measured in real time, so midnight and a change to daylight saving time cut
+nothing. Every visit is a node, so a page read twice in a session appears twice: a visit hangs
+below the most recent earlier visit to the page it came from, and one whose origin was not
+recorded but which followed a link hangs below the most recent page of the 30 minutes before that
+links to it, as the graph infers its trails, marked "probably". Pages and origins are resolved
+through the aliases first, as the graph does, so a visit that came from a redirect merged since
+hangs below the visit to its target. A recorded origin not visited earlier in the session is
+named beside the visit. Sessions of a single page are folded together
+by the local day they started on. The sessions are read as the owner scrolls (`load.ts`): back
+from the newest visit through the visits' index on time, a stretch of time at a time, with the
+pages and facts of each batch; a session is shown once nothing older can join it. Only the
+sessions near the view are in the page (`window.ts`), each measured once shown; on `large`, 7,042
+sessions are scrolled through in 9 to 25 s with at most 25 in the page.
+
 Technical decisions are logged in `docs/decisions.md`.
 
 ---

@@ -9,10 +9,10 @@ import { ImportView } from './import/view';
 import { LibraryView } from './library/view';
 import { MapView } from './map/view';
 import { TABS, type TabId } from './router';
+import { TrailsView } from './trails/view';
 
 /** What each tab not built yet will do. */
 export const NOT_BUILT: Partial<Record<TabId, string>> = {
-  trails: 'Your reading sessions, each drawn as the tree of what led to what.',
   reading: 'The pages you saved to read later.',
   settings: 'Sites, pause, online lookups, backup, sync and deletion.',
 };
@@ -35,7 +35,7 @@ export const VIEWS: Views = {
   map: MapView,
   explore: ExploreView,
   focus: FocusView,
-  trails: placeholder('trails'),
+  trails: TrailsView,
   library: LibraryView,
   reading: placeholder('reading'),
   import: ImportView,

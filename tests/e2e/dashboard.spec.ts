@@ -27,6 +27,7 @@ const BUILT = new Map<string, (page: Page) => Promise<void>>([
   ['explore', (page) => expect(page.getByRole('heading', { level: 3, name: 'Nothing to draw yet' })).toBeVisible()],
   ['focus', (page) => expect(page.getByRole('heading', { level: 3, name: 'Nothing to draw yet' })).toBeVisible()],
   ['library', (page) => expect(page.getByRole('heading', { level: 3, name: 'The Library is empty' })).toBeVisible()],
+  ['trails', (page) => expect(page.getByRole('heading', { level: 3, name: 'No trails yet' })).toBeVisible()],
 ]);
 
 const ENTROPIA = 'https://it.wikipedia.org/wiki/Entropia';
@@ -119,7 +120,7 @@ test('a view that throws shows its message while the other views and the counts 
   await nav.getByRole('link', { name: 'Trails', exact: true }).click();
   await expectTab(page, 'trails', 'Trails');
   await expect(alert).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Trails is not built yet' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'No trails yet' })).toBeVisible();
 
   // Thrown by a failed read of the archive.
   await nav.getByRole('link', { name: 'Library', exact: true }).click();
