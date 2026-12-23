@@ -14,13 +14,14 @@
     "fake-indexeddb": "6.2.9",
     "typescript": "6.0.3",
     "typescript-eslint": "8.76.0",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "web-ext": "10.10.0"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "preview": "node scripts/build.mjs && node scripts/preview.mjs",
     "typecheck": "tsc -p tsconfig.json",
-    "lint": "eslint --max-warnings 0 src tests scripts",
+    "lint": "eslint --max-warnings 0 src tests scripts && node scripts/lint-firefox.mjs",
     "test": "vitest run",
     "e2e": "playwright test",
     "perf": "playwright test --config playwright.perf.config.ts"

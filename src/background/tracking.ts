@@ -17,6 +17,7 @@ import { displayedVisits, type VisitInput } from '../core/visits';
 import { openArchive, read, type ArchiveDb } from '../db/index';
 import { recordVisits } from '../db/record';
 import { loadTracking } from '../db/settings';
+import { maybe } from './optional';
 import { drawToolbar, forgetTab } from './toolbar';
 
 /** The part of `chrome.storage.session` the tracker uses. */
@@ -292,7 +293,8 @@ export function startTracking(): Tracker {
     tracker.tabRemoved(tabId);
     forgetTab(tabId);
   });
-  chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
+  // Firefox has no `tabs.onReplaced`: it never swaps a prerendered tab in.
+  maybe(chrome.tabs, 'onReplaced')?.addListener((addedTabId, removedTabId) => {
     tracker.tabReplaced(addedTabId, removedTabId);
   });
   return tracker;

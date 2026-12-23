@@ -4,6 +4,7 @@
 
 import { openArchive } from '../db/index';
 import { topUp } from '../import/topup';
+import { browserHistory } from './optional';
 
 /** The daily alarm. */
 export const TOP_UP_ALARM = 'top-up';
@@ -16,7 +17,7 @@ let asked = 0;
 async function once(): Promise<void> {
   const db = await openArchive();
   try {
-    await topUp(chrome.history, db);
+    await topUp(browserHistory(), db);
   } finally {
     db.close();
   }

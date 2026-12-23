@@ -50,6 +50,8 @@ export type TopUpOutcome =
   | { status: 'paused' }
   /** No manual import of Chrome's history yet. */
   | { status: 'waiting' }
+  /** The browser gives extensions no history to read. */
+  | { status: 'unavailable' }
   | { status: 'done'; run: TopUpRun };
 
 export interface TopUpOptions {
@@ -113,10 +115,12 @@ export async function markHistoryImported(db: ArchiveDb, readAt: number): Promis
 
 /**
  * Imports what history holds from the cursor minus `OVERLAP`, for every tracked site not paused,
- * in slices that each move the cursor. Does nothing when turned off, while tracking is paused, or
- * before the first manual import.
+ * in slices that each move the cursor. Does nothing when turned off, while tracking is paused,
+ * before the first manual import, or in a browser that gives extensions no history (`api` absent).
  */
-export async function topUp(api: HistoryApi, db: ArchiveDb, options: TopUpOptions = {}): Promise<TopUpOutcome> {
+export async function topUp(api: HistoryApi | undefined, db: ArchiveDb, options: TopUpOptions = {}): Promise<TopUpOutcome> {
+  // Firefox for Android has no `history`; a cursor may still come with a restored backup.
+  if (api === undefined) return { status: 'unavailable' };
   const now = options.now ?? Date.now;
   const settings = await loadSettings(db);
   if (!settings.topUp) return { status: 'off' };

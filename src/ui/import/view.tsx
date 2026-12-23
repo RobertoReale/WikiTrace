@@ -2,6 +2,7 @@
 // by site before anything is written, imported with progress and Cancel, then a report (BRIEF.md
 // sections 7.2 to 7.4).
 
+import { browserHistory } from '../../background/optional';
 import type { Settings } from '../../core/settings';
 import { DEFAULT_SITES } from '../../core/sites';
 import { loadSettings, saveSettings } from '../../db/settings';
@@ -10,13 +11,13 @@ import type { TakeoutScan } from '../../import/takeout';
 import { loadTopUp, type TopUpState } from '../../import/topup';
 import type { V1Report, V1Scan } from '../../import/v1';
 import { archive, useArchive } from '../archive';
-import { canImport, createImportFlow, isTakeout, isV1, type ImportFlow, type ImportScan, type ImportState } from './flow';
+import { canImport, createImportFlow, isTakeout, isV1, NO_HISTORY, type ImportFlow, type ImportScan, type ImportState } from './flow';
 
 let shared: ImportFlow | undefined;
 
 /** The dashboard's one flow, so an import outlives its view being closed and opened again. */
 function dashboardFlow(): ImportFlow {
-  shared ??= createImportFlow({ history: () => chrome.history, archive });
+  shared ??= createImportFlow({ history: browserHistory, archive });
   return shared;
 }
 
@@ -430,6 +431,14 @@ export function ImportView() {
           </p>
           <button type="button" class="btn-secondary" onClick={() => { flow.reset(); }}>
             Choose another file
+          </button>
+        </div>
+      )}
+      {state.step === 'unavailable' && (
+        <div class="import-failed" role="alert">
+          <p>{NO_HISTORY}</p>
+          <button type="button" class="btn-secondary" onClick={() => { flow.reset(); }}>
+            Back
           </button>
         </div>
       )}
