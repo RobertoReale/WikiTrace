@@ -140,7 +140,7 @@ npx playwright install chromium     # once: the browser the end-to-end tests dri
 |---|---|
 | `npm run build` | Bundles `src/` with esbuild into `build/chrome/` and `build/firefox/`, from the one source manifest `src/manifest.json` (its `$chrome` and `$firefox` blocks hold what differs) |
 | `npm run typecheck` | Strict TypeScript over `src/`, `tests/` and `scripts/` |
-| `npm run lint` | ESLint over `src/`, `tests/` and `scripts/`; any warning fails it |
+| `npm run lint` | ESLint over `src/`, `tests/` and `scripts/`; any warning fails it. Then builds and runs `web-ext lint` on `build/firefox`, which fails on any error or on a warning not explained in `docs/decisions.md` |
 | `npm test` | Unit tests (Vitest) in `tests/unit/` |
 | `npm run e2e` | End-to-end tests (Playwright) that load `build/chrome` into Chromium on a temporary profile, on the offline bench: run the build first |
 | `npm run perf` | The graph's timing suite (`tests/e2e/performance.spec.ts`, BRIEF.md section 12), which `npm run e2e` leaves out; its numbers go into `docs/performance.md` |
@@ -280,6 +280,22 @@ moves: no transition, and the graph's camera jumps instead of gliding. The eleve
 colours are at least 0.1 apart in OKLab in each theme (a unit test checks it), and a colour is
 never the only sign of a topic: the legend, the panel and the Library name it. Errors say what
 failed, why, and what to do next (`showFailure` in `src/ui/toasts.tsx`).
+
+Firefox (PLAN.md task 7.2) gets `build/firefox`: the background script runs as an event page,
+the manifest asks for Firefox 153 or later (the first whose `webNavigation` events carry the
+`documentId` live tracking relies on) and keeps version 1's add-on id,
+`wikitrace@robertoreale.dev`, so that Firefox updates v1 in place. The APIs one browser lacks
+are read through `maybe` (`src/background/optional.ts`): Firefox has no `tabs.onReplaced`, and
+Firefox for Android has no `history`, so there the Import tab says to use a Takeout file or
+sync instead, and the daily top-up does nothing. Firefox lets the owner refuse host permissions
+and Chrome lets them withhold site access, so the dashboard checks the manifest's hosts and,
+for those refused, says what waits (lookups, sync) and offers **Allow access**
+(`src/ui/host-access.tsx`). `npm run lint` also runs `web-ext lint` on `build/firefox`
+(`scripts/lint-firefox.mjs`). It fails on any error, and on any warning not explained in
+`docs/decisions.md` and allowed in `scripts/firefox-lint-allowed.mjs`. Playwright cannot load
+an extension into Firefox, so `docs/firefox-check.md` is the ten-step check to do by hand there.
+To try it, build into a folder the tests do not rewrite (`node scripts/build.mjs --out <folder>`)
+and load `<folder>/firefox/manifest.json` from `about:debugging#/runtime/this-firefox`.
 
 The Import tab (`src/ui/import/`) puts Chrome's history, Takeout and v1 imports in the owner's
 hands, with short instructions for making the Takeout export. A scan, or a Takeout file read, shows

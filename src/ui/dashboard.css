@@ -1687,8 +1687,10 @@ a.btn-secondary {
   font: inherit;
 }
 
-/* The reminder to back up, under the status line of lookups. */
-.backup-reminder {
+/* The reminder to back up, and the notice of sites the browser blocks, under the status line of
+   lookups. */
+.backup-reminder,
+.host-access {
   display: flex;
   align-items: center;
   flex-wrap: wrap;

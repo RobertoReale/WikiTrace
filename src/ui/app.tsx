@@ -1,5 +1,5 @@
 // The dashboard's shell: the header with the archive's counts and the theme, the status line of
-// online lookups, the reminder to back up when it is due, the tabs, the view of the current tab
+// online lookups, the notice of sites the browser blocks, the reminder to back up when it is due, the tabs, the view of the current tab
 // inside its own error boundary, toasts and the confirm dialog.
 
 import { render } from 'preact';
@@ -7,6 +7,7 @@ import { Boundary } from './boundary';
 import { ConfirmDialog } from './confirm';
 import { COUNT_STORES, countBySite } from './counts';
 import { useArchive } from './archive';
+import { HostAccess } from './host-access';
 import { Lookups } from './lookups';
 import { currentTab, hrefOf, TABS } from './router';
 import { BackupReminder } from './settings/backup';
@@ -79,6 +80,9 @@ function App({ views }: { views: Views }) {
       </header>
       <Boundary name="Online lookups">
         <Lookups />
+      </Boundary>
+      <Boundary name="The site access notice">
+        <HostAccess />
       </Boundary>
       <Boundary name="The backup reminder">
         <BackupReminder />

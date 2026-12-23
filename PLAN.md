@@ -815,6 +815,6 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 6.5 Settings, backup and deletion
 - [x] 6.6 Encrypted sync
 - [x] 7.1 One look, usable by everyone
-- [ ] 7.2 Firefox
+- [x] 7.2 Firefox
 - [ ] 7.3 The whole journey, and the documents
 - [ ] 7.4 Version 1 retires

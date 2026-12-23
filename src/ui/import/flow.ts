@@ -46,6 +46,8 @@ export type ImportState =
   | { step: 'importing'; scan: ImportScan; chosen: readonly string[]; progress: ImportProgress; cancelling: boolean }
   | { step: 'done'; report: ImportReport | V1Report; chosen: readonly string[]; source: ImportSource }
   | { step: 'refused'; name: string; message: string }
+  /** The browser gives extensions no history to scan (`NO_HISTORY` says what to do instead). */
+  | { step: 'unavailable' }
   | { step: 'failed'; message: string };
 
 export interface ImportFlow {
@@ -67,7 +69,8 @@ export interface ImportFlow {
 }
 
 export interface FlowOptions {
-  history: () => HistoryApi;
+  /** The browser's history; undefined in a browser that gives extensions none (Firefox for Android). */
+  history: () => HistoryApi | undefined;
   archive: () => Promise<ArchiveDb>;
   /** Visits per transaction; the import's own default when absent. */
   batchSize?: number;
@@ -83,6 +86,10 @@ export function initialChoice(scanned: ImportScan): string[] {
   return scanned.sites.filter((site) => isV1(scanned) || site.added > 0).map((site) => site.site);
 }
 
+/** Why a scan of history cannot start in a browser that gives extensions none, and what to do. */
+export const NO_HISTORY =
+  'This browser does not let add-ons read its history (Firefox for Android does not), so there is nothing to scan. Import a Google Takeout file or a version 1 export instead, or import the history on a desktop browser and sync.';
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -93,11 +100,16 @@ export function createImportFlow(options: FlowOptions): ImportFlow {
 
   const startScan = async (): Promise<void> => {
     if (state.value.step === 'scanning' || state.value.step === 'reading' || state.value.step === 'importing') return;
+    const history = options.history();
+    if (history === undefined) {
+      state.value = { step: 'unavailable' };
+      return;
+    }
     const own = new AbortController();
     controller = own;
     state.value = { step: 'scanning' };
     try {
-      const scanned = await scan(options.history(), await options.archive(), { signal: own.signal });
+      const scanned = await scan(history, await options.archive(), { signal: own.signal });
       if (controller !== own) return;
       state.value = { step: 'preview', scan: scanned, chosen: initialChoice(scanned) };
     } catch (error) {
@@ -215,7 +227,7 @@ export function createImportFlow(options: FlowOptions): ImportFlow {
 
   const reset = (): void => {
     const { step } = state.value;
-    if (step === 'done' || step === 'failed' || step === 'refused' || step === 'preview') state.value = { step: 'idle' };
+    if (step === 'done' || step === 'failed' || step === 'refused' || step === 'unavailable' || step === 'preview') state.value = { step: 'idle' };
   };
 
   return { state, startScan, startTakeout, startV1, choose, startImport, cancel, reset };

@@ -26,8 +26,9 @@ function readJson(path) {
 const pkg = /** @type {{ version: string }} */ (readJson(join(root, 'package.json')));
 const source = /** @type {Record<string, unknown>} */ (readJson(join(src, 'manifest.json')));
 
+// Firefox's is its manifest's strict_min_version (decision 7.2).
 /** @type {Record<import('./manifest.mjs').Browser, string>} */
-const targets = { chrome: 'chrome120', firefox: 'firefox142' };
+const targets = { chrome: 'chrome120', firefox: 'firefox153' };
 
 for (const browser of BROWSERS) {
   const dir = join(outRoot, browser);
