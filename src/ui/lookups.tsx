@@ -8,7 +8,7 @@ import { DB_NAME } from '../db/index';
 import { queueStatus, retryFailed, STATUS_STORES, WAKE_QUEUE, type QueueStatus } from '../db/jobs';
 import { saveSettings } from '../db/settings';
 import { archive, useArchive } from './archive';
-import { showToast } from './toasts';
+import { showFailure } from './toasts';
 
 /** Asks the service worker to look at the queue; a worker that is not running is started. */
 function wakeQueue(): void {
@@ -30,7 +30,7 @@ function retry(): void {
   void archive()
     .then((db) => retryFailed(db))
     .then(wakeQueue, (error: unknown) => {
-      showToast(`The lookups could not be queued again: ${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
+      showFailure('The lookups could not be queued again', error);
     });
 }
 

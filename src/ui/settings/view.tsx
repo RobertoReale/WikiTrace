@@ -13,7 +13,7 @@ import { loadTracking, pauseSite, saveSettings } from '../../db/settings';
 import { addCustomSite, pagesOfSite, removeCustomSite } from '../../db/sites';
 import { archive, useArchive } from '../archive';
 import { removePages, undoRemovals } from '../library/remove';
-import { showToast } from '../toasts';
+import { showFailure, showToast } from '../toasts';
 import { BackupSection } from './backup';
 import { DeleteSection } from './delete';
 import { LookupsSection } from './lookups';
@@ -23,16 +23,12 @@ function plural(n: number, one: string, many: string): string {
   return `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 }
 
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 /** Runs a change, and says so in a toast when it fails: the view reads the archive again by itself. */
 async function change(what: string, run: () => Promise<unknown>): Promise<void> {
   try {
     await run();
   } catch (error) {
-    showToast(`${what} did not work: ${message(error)}`, { kind: 'error' });
+    showFailure(`${what} did not work`, error);
   }
 }
 

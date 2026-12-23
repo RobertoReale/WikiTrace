@@ -11,7 +11,7 @@
 import type { GraphEdge, GraphFilters } from '../../graph/build';
 import type { FocusSteps } from '../../graph/focus';
 import type { BuildRequest, FocusView, FromGraphWorker, GraphStage, GraphView, PositionsMessage, ToGraphWorker } from '../../worker/protocol';
-import { showToast } from '../toasts';
+import { showFailure } from '../toasts';
 
 /** The worker's file in the build, next to the dashboard (scripts/build.mjs). */
 export const WORKER_URL = 'graph-worker.js';
@@ -58,7 +58,7 @@ interface Stopping {
 }
 
 function reportWithToast(message: string, retry: () => void): void {
-  showToast(`The graph could not be built: ${message}`, { kind: 'error', action: { label: 'Retry', run: retry } });
+  showFailure('The graph could not be built', message, 'Choose Retry, or reload the page.', { action: { label: 'Retry', run: retry } });
 }
 
 export class GraphClient {

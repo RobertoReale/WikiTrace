@@ -31,7 +31,7 @@ import { capsNote } from '../graph/filters';
 import { PALETTES } from '../graph/palette';
 import { hrefOf } from '../router';
 import { theme } from '../theme';
-import { showToast } from '../toasts';
+import { showFailure } from '../toasts';
 import { MAX_NAME, ownName, setClusterName } from './names';
 
 type Status = { kind: 'building'; stage: GraphStage } | { kind: 'drawn' } | { kind: 'empty' } | { kind: 'failed'; message: string };
@@ -224,7 +224,7 @@ export function MapView() {
       .then((db) => setClusterName(db, cluster.id, own))
       .catch((error: unknown) => {
         setNames((last) => new Map(last).set(cluster.id, before));
-        showToast(`The name could not be saved: ${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
+        showFailure('The name could not be saved', error);
       });
   };
 
@@ -263,7 +263,7 @@ export function MapView() {
             )}
           </div>
           <div class="map-stage">
-            <svg ref={svg} class="map-svg" viewBox={`0 0 ${String(map.width)} ${String(map.height)}`} width={map.width} height={map.height} role="group" aria-label="Groups of subjects">
+            <svg ref={svg} class="map-svg" style={{ '--map-width': `${String(map.width)}px` }} viewBox={`0 0 ${String(map.width)} ${String(map.height)}`} width={map.width} height={map.height} role="group" aria-label="Groups of subjects">
               {/* What an ellipsis measures, in the widest of the labels' two styles. */}
               <text ref={ellipsis} class="map-name" x={0} y={0} visibility="hidden" aria-hidden="true" font-size={map.text.size}>
                 …

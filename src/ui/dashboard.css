@@ -29,6 +29,41 @@ body {
   outline-offset: 2px;
 }
 
+/* Nothing moves for whoever asked the system for less motion (PLAN.md task 7.1). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* The browser's own controls in the theme's accent, like the buttons around them. */
+input[type='checkbox'],
+input[type='radio'],
+input[type='range'] {
+  accent-color: var(--accent);
+}
+
+input[type='file']::file-selector-button {
+  margin-right: 8px;
+  padding: 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg1);
+  color: var(--text2);
+  font: inherit;
+  cursor: pointer;
+}
+
+input[type='file']::file-selector-button:hover {
+  color: var(--text);
+  border-color: var(--text2);
+}
+
 .muted {
   color: var(--text3);
 }
@@ -175,8 +210,9 @@ select {
   font-size: 18px;
 }
 
+/* At the same height in every view, whether or not something follows it (PLAN.md task 7.1). */
 .empty {
-  flex: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -347,7 +383,7 @@ button {
   flex-direction: column;
   align-items: flex-start;
   gap: 16px;
-  max-width: 60em;
+  max-width: var(--measure);
 }
 
 .import-intro {
@@ -718,6 +754,33 @@ button {
   overflow-wrap: anywhere;
 }
 
+/*
+ * On a narrow window a panel beside the graph would leave it a sliver: the panel takes the lower
+ * half of the stage instead, and the status gets a line of its own above the buttons.
+ */
+@media (max-width: 640px) {
+  .graph-status {
+    flex-basis: 100%;
+  }
+
+  .graph-stage.with-panel {
+    min-height: 720px;
+  }
+
+  .graph-stage.with-panel .graph-canvas {
+    right: 0;
+    bottom: 50%;
+  }
+
+  .graph-panel {
+    top: 50%;
+    left: 0;
+    width: auto;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}
+
 .panel-header {
   display: flex;
   align-items: flex-start;
@@ -891,13 +954,19 @@ a.btn-secondary {
   min-height: 0;
   overflow: auto;
   display: flex;
-  justify-content: center;
+  /* `safe`: a map wider than the stage starts at its left edge, where scrolling can reach it. */
+  justify-content: safe center;
   align-items: flex-start;
 }
 
-/* Drawn at its own size when there is room, smaller (in proportion) when there is not. */
+/*
+ * Drawn at its own size when there is room, smaller (in proportion) when there is not, but never
+ * below 600 px wide, where names would be too small to read: a narrow window scrolls the stage.
+ * `--map-width` is the map's own width, set by map/view.tsx.
+ */
 .map-svg {
   max-width: 100%;
+  min-width: min(var(--map-width, 600px), 600px);
   height: auto;
   overflow: visible;
 }
@@ -1124,8 +1193,13 @@ a.btn-secondary {
   background: var(--bg1);
 }
 
+/*
+ * The page's title keeps at least 14em beside the fixed columns: on a narrow window the table
+ * scrolls sideways inside its box rather than squeezing the titles out of sight.
+ */
 .library-table {
   width: 100%;
+  min-width: calc(36px + 58.5em);
   table-layout: fixed;
   border-collapse: collapse;
 }
@@ -1353,6 +1427,19 @@ a.btn-secondary {
   gap: 8px;
 }
 
+/* On a narrow window the title takes a line of its own, then the category and status, then the buttons. */
+@media (max-width: 640px) {
+  .reading-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+
+  .reading-main,
+  .reading-actions {
+    grid-column: 1 / -1;
+  }
+}
+
 /* ─── Trails ─────────────────────────────────────────────────────────────── */
 
 .trails {
@@ -1464,18 +1551,24 @@ a.btn-secondary {
 .settings {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  max-width: 44em;
+  gap: 16px;
+  max-width: var(--measure);
 }
 
+/* Each part of Settings is a card, as on Import. */
 .settings-section {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  padding: 16px;
+  font-size: 14px;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
 .settings-section h3 {
-  font-size: 14px;
+  font-size: 15px;
 }
 
 .settings-sites {
@@ -1576,8 +1669,16 @@ a.btn-secondary {
   gap: 8px;
 }
 
+/* The token and the passphrase fields start at the same place, whatever their labels' lengths. */
+.settings-sync-form label {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 20em);
+  align-items: center;
+  gap: 8px;
+}
+
 .settings-sync-form input[type='password'] {
-  min-width: 20em;
+  width: 100%;
   padding: 5px 8px;
   border: 1px solid var(--border);
   border-radius: var(--radius);

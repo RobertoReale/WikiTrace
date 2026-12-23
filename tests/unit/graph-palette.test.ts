@@ -37,6 +37,36 @@ function contrast(a: string, b: string): number {
 
 const TOPIC_IDS: PageTopic[] = [...TOPICS.map((topic) => topic.id), UNSORTED];
 
+/**
+ * The smallest OKLab distance between two topics. About 0.02 is a just-noticeable difference side
+ * by side; small dots far apart on a graph need several times that.
+ */
+const MIN_TOPIC_GAP = 0.1;
+
+function linear(channel: number): number {
+  const c = channel / 255;
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+}
+
+/** A #rrggbb colour in OKLab (Björn Ottosson's matrices, https://bottosson.github.io/posts/oklab/). */
+function oklab(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [n >> 16, (n >> 8) & 255, n & 255].map(linear) as [number, number, number];
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  ];
+}
+
+function oklabDistance(a: string, b: string): number {
+  const [x, y] = [oklab(a), oklab(b)];
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
 describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
   const palette = PALETTES[theme];
 
@@ -48,6 +78,17 @@ describe.each(['light', 'dark'] as const)('the %s theme', (theme) => {
     expect(Object.keys(palette.topics).sort()).toEqual([...TOPIC_IDS].sort());
     const colours = TOPIC_IDS.map((id) => palette.topics[id].toLowerCase());
     expect(new Set(colours).size).toBe(colours.length);
+  });
+
+  it('keeps every two topics, unsorted included, at least 0.1 apart in OKLab, so that none is taken for another', () => {
+    const close: string[] = [];
+    for (const [at, a] of TOPIC_IDS.entries()) {
+      for (const b of TOPIC_IDS.slice(at + 1)) {
+        const gap = oklabDistance(palette.topics[a], palette.topics[b]);
+        if (gap < MIN_TOPIC_GAP) close.push(`${a}/${b} ${gap.toFixed(3)}`);
+      }
+    }
+    expect(close).toEqual([]);
   });
 
   it.each(TOPIC_IDS)('draws %s at 3:1 or more against the background', (id) => {

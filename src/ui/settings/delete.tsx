@@ -5,15 +5,11 @@ import { useState } from 'preact/hooks';
 import { deleteEverything } from '../../db/record';
 import { archive } from '../archive';
 import { chooseTheme } from '../theme';
-import { showToast } from '../toasts';
+import { showFailure, showToast } from '../toasts';
 import { downloadBackup } from './backup';
 
 /** The word to type. */
 export const DELETE_WORD = 'delete';
-
-function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 export function DeleteSection() {
   const [asking, setAsking] = useState(false);
@@ -36,7 +32,7 @@ export function DeleteSection() {
         close();
         showToast('Everything is deleted. WikiTrace records your next visit as on its first day.');
       } catch (error) {
-        showToast(`Nothing was deleted: ${message(error)}`, { kind: 'error' });
+        showFailure('Nothing was deleted', error, 'The archive is as it was: try again.');
       } finally {
         setDeleting(false);
       }
@@ -71,7 +67,7 @@ export function DeleteSection() {
               class="btn-primary"
               onClick={() => {
                 downloadBackup().catch((error: unknown) => {
-                  showToast(`The backup could not be made: ${message(error)}`, { kind: 'error' });
+                  showFailure('The backup could not be made', error);
                 });
               }}
             >

@@ -43,6 +43,15 @@ export function showToast(text: string, options: ToastOptions = {}): number {
   return id;
 }
 
+/**
+ * Shows an error the same way everywhere (PLAN.md task 7.1): what failed, why, then what to do,
+ * as in "The topic could not be saved: QuotaExceededError. Try again."
+ */
+export function showFailure(what: string, error: unknown, next = 'Try again.', options: Omit<ToastOptions, 'kind'> = {}): number {
+  const reason = (error instanceof Error ? error.message : String(error)).trim().replace(/[\s.]+$/, '');
+  return showToast(`${what}: ${reason}. ${next}`, { ...options, kind: 'error' });
+}
+
 export function Toasts() {
   return (
     <div class="toasts" role="status" aria-live="polite">

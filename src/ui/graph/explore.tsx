@@ -45,7 +45,7 @@ import { dayStamp, saveFile } from '../download';
 import { EmptyState } from '../empty';
 import { hrefOf } from '../router';
 import { theme } from '../theme';
-import { showToast } from '../toasts';
+import { showFailure } from '../toasts';
 import { DEFAULT_STEPS, exploreHash, focusHash, stateOfHash } from './address';
 import type { GraphHandlers } from './client';
 import { GraphClient } from './client';
@@ -580,7 +580,7 @@ export function ExploreView() {
                 ?.toPng()
                 .then((blob) => { saveFile(blob, `wikitrace-graph-${dayStamp(Date.now())}.png`); })
                 .catch((error: unknown) => {
-                  showToast(`The picture could not be made: ${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
+                  showFailure('The picture could not be made', error);
                 });
             }}
           >

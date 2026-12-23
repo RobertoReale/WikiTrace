@@ -3,10 +3,13 @@
 // CSS variables, so they live here; tests/unit/graph-palette.test.ts checks that the background
 // is the dashboard's own (`--bg0` in tokens.css) and that every topic stands out on it.
 //
-// The topics go round the colour wheel in the order of their hues, so neighbours in the legend
-// are told apart by hue; the light theme takes darker shades, the dark one lighter ones, enough
-// for WCAG's 3:1 for graphics either way. `unsorted` is grey, as BRIEF.md section 9 asks. Edges
-// are translucent: tens of thousands of them must not bury the subjects.
+// Each topic keeps its hue family in both themes. Eleven hues are too many to tell apart by hue
+// alone, so neighbouring hues also differ in lightness (PLAN.md task 7.1): every two topics, grey
+// `unsorted` included, are at least 0.1 apart in OKLab, and each stands out from the background by
+// WCAG's 3:1 for graphics; the shades were searched among Tailwind's for the largest smallest gap.
+// `unsorted` is grey, as BRIEF.md section 9 asks. A colour is never the only sign of a topic: the
+// legend, the panel and the Library name it. Edges are translucent: tens of thousands of them
+// must not bury the subjects.
 
 import type { PageTopic } from '../../core/topics';
 import type { EdgeType } from '../../graph/build';
@@ -32,17 +35,17 @@ export const PALETTES: Readonly<Record<Theme, GraphPalette>> = {
     background: '#f8fafc',
     label: '#0f172a',
     topics: {
-      society: '#dc2626',
+      society: '#9f1239',
       sports: '#c2410c',
-      history: '#a16207',
-      places: '#4d7c0f',
-      life: '#15803d',
-      economy: '#0f766e',
-      tech: '#0369a1',
-      science: '#2563eb',
-      thought: '#7c3aed',
-      arts: '#c026d3',
-      media: '#db2777',
+      history: '#854d0e',
+      places: '#3f6212',
+      life: '#16a34a',
+      economy: '#075985',
+      tech: '#1d4ed8',
+      science: '#8b5cf6',
+      thought: '#6b21a8',
+      arts: '#d946ef',
+      media: '#ec4899',
       unsorted: '#64748b',
     },
     edges: {
@@ -58,16 +61,16 @@ export const PALETTES: Readonly<Record<Theme, GraphPalette>> = {
     background: '#0f172a',
     label: '#e2e8f0',
     topics: {
-      society: '#f87171',
-      sports: '#fb923c',
-      history: '#fbbf24',
-      places: '#a3e635',
-      life: '#4ade80',
-      economy: '#2dd4bf',
-      tech: '#38bdf8',
-      science: '#60a5fa',
-      thought: '#a78bfa',
-      arts: '#e879f9',
+      society: '#e11d48',
+      sports: '#f97316',
+      history: '#eab308',
+      places: '#bef264',
+      life: '#22c55e',
+      economy: '#38bdf8',
+      tech: '#3b82f6',
+      science: '#c4b5fd',
+      thought: '#9333ea',
+      arts: '#d946ef',
       media: '#f472b6',
       unsorted: '#64748b',
     },

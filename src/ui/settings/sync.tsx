@@ -7,7 +7,7 @@ import { useState } from 'preact/hooks';
 import { SYNC_NOW, type SyncOutcome } from '../../core/sync';
 import { forgetSync, loadSyncView, saveSyncSecrets, setSyncDaily, startNewGist, type SyncView } from '../../db/sync';
 import { archive, useArchive } from '../archive';
-import { showToast } from '../toasts';
+import { showFailure, showToast } from '../toasts';
 
 const WHEN = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
@@ -129,7 +129,7 @@ export function SyncSection() {
       try {
         await task();
       } catch (error) {
-        showToast(`${what} did not work: ${message(error)}`, { kind: 'error' });
+        showFailure(`${what} did not work`, error);
       }
     })();
   };
