@@ -10,8 +10,11 @@ Each step says what to do, then what you should see. If a step fails, stop and w
 step, what you saw, and what the Browser Console (Ctrl+Shift+J) and the add-on's console
 (**Inspect** in `about:debugging`) said.
 
-1. **Version 1 first.** In the new profile open `about:debugging#/runtime/this-firefox`, press
-   **Load Temporary Add-on…** and choose the repository's own `manifest.json` (version 1). Open
+1. **Version 1 first.** Version 1 is in git history up to commit `13ca5b3`: in the repository run
+   `git worktree add --detach ../wikitrace-v1 13ca5b3` (remove it afterwards with
+   `git worktree remove ../wikitrace-v1`). In the new profile open
+   `about:debugging#/runtime/this-firefox`, press **Load Temporary Add-on…** and choose the
+   manifest at the top of `../wikitrace-v1`. Open
    `https://it.wikipedia.org/wiki/Roma`.
    *You should see* WikiTrace 1.4.0 listed with the id `wikitrace@robertoreale.dev`, and Roma
    in version 1's dashboard.
@@ -55,7 +58,7 @@ step, what you saw, and what the Browser Console (Ctrl+Shift+J) and the add-on's
 7. **Importing history.** On the Import tab press **Scan Chrome's history**. The button
    reads Firefox's history here, despite its name.
    *You should see* a preview per site with the pages of steps 4 to 6 as already known, and
-   nothing written until **Import**. Press **Import**: the report says what was added and
+   nothing written until **Import the chosen sites**. Press it: the report says what was added and
    what was already there, and the counts in the header do not double.
 
 8. **Lookups.** Wait about a minute with the dashboard open.

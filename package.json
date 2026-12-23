@@ -20,6 +20,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "preview": "node scripts/build.mjs && node scripts/preview.mjs",
+    "package": "node scripts/build.mjs && node scripts/package.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint --max-warnings 0 src tests scripts && node scripts/lint-firefox.mjs",
     "test": "vitest run",

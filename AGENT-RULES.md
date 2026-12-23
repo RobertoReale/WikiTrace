@@ -39,9 +39,8 @@ Do not load-test or crawl the real sites. Wikimedia has already answered 429 onc
 
 ## Version 1
 
-`manifest.json`, `background.js`, `content.js`, `dashboard/`, `popup/`, `lib/`, `icons/` and
-`dist/` are version 1. The owner's browser may be running it from this folder. Read it, copy from it, and
-do not change it before task 7.4.
+Version 1 lived at the root of this folder until task 7.4 removed it; commit `13ca5b3` is the
+last that holds it. Read it from git history (`git show 13ca5b3:<path>`) when a task needs it.
 
 ## The owner's data
 
@@ -75,7 +74,7 @@ do not change it before task 7.4.
 - One task, one commit, a Conventional Commit message that says **why**.
 - **Never** a `Co-authored-by` line or any attribution to Claude or another AI, anywhere.
 - Documentation the change invalidated is in the same commit.
-- Never commit `node_modules/`, `build/`, `preview/`, `data/`, `.phasekit/`, test output, or a private key.
+- Never commit `node_modules/`, `build/`, `preview/`, `packages/`, `data/`, `.phasekit/`, test output, or a private key.
 - Never push, tag, release or publish.
 
 ## Deciding and stopping

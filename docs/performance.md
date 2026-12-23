@@ -215,8 +215,10 @@ one open of five took 2.99 s: on a busier machine that budget would fail too.
 
 ## 2026-12-23, task 7.3
 
-`npm run perf` was run as the README writes it, on code task 7.3 did not change (it adds tests and
-documents only). It failed both tests on the same budget as before, the longest main-thread task;
+`npm run perf` was run as the README writes it, before task 7.3 changed any code. Its review then
+took the Louvain and ForceAtlas2 libraries out of the dashboard's bundle (`docs/decisions.md`,
+7.3), which changes what the dashboard loads as it opens; `npm run perf` was not run again after
+that. It failed both tests on the same budget as before, the longest main-thread task;
 the machine was not measured.
 
 | Budget (BRIEF.md section 12) | `npm run perf` | Met |

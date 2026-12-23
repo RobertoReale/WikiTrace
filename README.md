@@ -55,8 +55,14 @@ first visit, and on a revisit the number of visits.
 
 ## Moving from version 1
 
-Version 1 (1.4.0) is the extension made of the files at the root of this folder
-(`manifest.json`, `background.js`, `dashboard/`, …). Version 2 does not read version 1's data
+Version 1 (1.4.0) was the extension made of the files at the root of this folder. They were
+removed once version 2 replaced them; commit `13ca5b3` is the last that holds them. Chrome gave
+version 1 an id from the path of this folder, so only version 1 loaded from this same folder
+reads its data again: to make the export below after the removal, restore its files here from
+that commit without committing them (the command is in `docs/decisions.md`, task 7.4), reload it
+in `chrome://extensions`, export, and delete them again.
+
+Version 2 does not read version 1's data
 by itself in Chrome: loaded from `preview/chrome`, it is a different extension, with its own
 id, and Chrome keeps each extension's data apart. So **export first, then install**:
 
@@ -159,8 +165,8 @@ the permissions the extension asks for, are in [PRIVACY.md](PRIVACY.md).
 ## Development
 
 Version 2 lives under `src/` and was built following `PLAN.md`, with `BRIEF.md` as its
-specification; the files at the root listed under [Moving from version 1](#moving-from-version-1)
-are version 1, kept until version 2 replaces them. Development needs Node.js 24 and npm.
+specification. Version 1, which lived at the root of this folder, is in git history up to commit
+`13ca5b3` ([Moving from version 1](#moving-from-version-1)). Development needs Node.js 24 and npm.
 
 ```
 npm ci                              # install the exact versions in package-lock.json
@@ -176,6 +182,7 @@ npx playwright install chromium     # once: the browser the end-to-end tests dri
 | `npm run e2e` | End-to-end tests (Playwright) that load `build/chrome` into Chromium on a temporary profile, on the offline bench: run the build first |
 | `npm run perf` | The graph's timing suite (`tests/e2e/performance.spec.ts`, BRIEF.md section 12), which `npm run e2e` leaves out; its numbers go into `docs/performance.md` |
 | `npm run preview` | Builds, then copies `build/chrome/` to `preview/chrome/` |
+| `npm run package` | Builds, then zips each build for its store into `packages/` (git-ignored): `wikitrace-chrome-<version>.zip`, whose manifest has no `key`, which only fixes the id of an unpacked copy (the store gives the extension its own), and `wikitrace-firefox-<version>.zip`. The same build gives the same zips, byte for byte; `tests/e2e/package.spec.ts` unzips the Chrome one and starts it |
 
 To try a change in the browser, use `npm run preview` as under [Installation](#installation).
 The Chrome manifest carries a fixed public `key`, so the extension id is the same whatever
@@ -354,8 +361,9 @@ the extension is installed with an empty archive, the dashboard opens on this ta
 (`dashboard.html#/import`).
 
 Enrichment (BRIEF.md section 8) runs through the queue in `src/background/queue.ts`. Its jobs, one
-per page and step, are in the `jobs` store; the steps are listed in `src/enrich/steps.ts`, and
-tasks 3.3 to 3.6 add theirs. Each host is a lane: one request at a time, at least 1 s after
+per page and step, are in the `jobs` store; the steps are listed in `src/enrich/steps.ts`, in
+order: Wikipedia's identity and topics, Wikipedia's links, Treccani, Il Post, the subjects across
+sites and the fallback topics. Each host is a lane: one request at a time, at least 1 s after
 the end of the previous one for Wikimedia and 3 s for Treccani and Il Post, the newest visits
 first. A 429 or 503 pauses the host for its `Retry-After`, or from 30 s doubling up to a day, and
 costs the job no attempt; any other failure is tried again after 30 s, doubling, and fails for
@@ -611,7 +619,7 @@ reading list and custom sites, the settings without any secret (named one by one
 passphrase added later is never exported) and a format version. Enrichment is not in it: the queue
 looks the pages up again. "Import a backup" merges the file into the archive in one transaction
 with `mergeArchive` in `src/db/record.ts`, through the pure `mergeRecords` of `src/core/merge.ts`,
-which sync will use too: visits are united under the 2-second rule, a removal keeps its latest
+which sync uses too: visits are united under the 2-second rule, a removal keeps its latest
 time and drops the visits it covers, and an override or a reading-list entry is settled by time,
 the newest winning (an override records when the owner set it, and one taken away is kept, dated,
 so that an older copy does not bring it back). Merging twice changes nothing, and the order of

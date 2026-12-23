@@ -817,4 +817,4 @@ passes the smoke test; `git grep` finds no reference to a removed file outside `
 - [x] 7.1 One look, usable by everyone
 - [x] 7.2 Firefox
 - [x] 7.3 The whole journey, and the documents
-- [ ] 7.4 Version 1 retires
+- [x] 7.4 Version 1 retires

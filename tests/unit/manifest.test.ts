@@ -32,11 +32,11 @@ describe('manifestFor', () => {
 
   it('asks Firefox for 153, the first to give webNavigation events their documentId, which tracking needs', () => {
     const firefox = manifestFor(source, 'firefox', '2.0.0');
-    // The same id as version 1's manifest, so that Firefox updates it in place.
-    const v1 = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')) as { browser_specific_settings: { gecko: { id: string } } };
+    // The id version 1's manifest had (git history, up to commit 13ca5b3), so that Firefox
+    // updates it in place.
     expect(firefox['browser_specific_settings']).toEqual({
       gecko: {
-        id: v1.browser_specific_settings.gecko.id,
+        id: 'wikitrace@robertoreale.dev',
         strict_min_version: '153.0',
         data_collection_permissions: { required: ['none'], optional: [] },
       },

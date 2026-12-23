@@ -1,5 +1,5 @@
 /*
- * Design tokens of both themes, from v1's look (dashboard/dashboard.css): slate surfaces and an
+ * Design tokens of both themes, from v1's look (its dashboard stylesheet, in git history): slate surfaces and an
  * indigo accent. v1's muted text and accent did not reach 4.5:1, so they are darker in the light
  * theme and lighter in the dark one. tests/unit/tokens.test.ts reads this file and checks every
  * text token on every surface; keep one declaration per line.
