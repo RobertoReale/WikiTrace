@@ -11,7 +11,7 @@ import type { Facts, Override, Page, PageKind, SiteId } from '../../core/types';
 import { displayedVisits } from '../../core/visits';
 import { read, type ArchiveDb, type StoreName } from '../../db/index';
 import { subjectLabel } from '../../graph/build';
-import { CACHE_FORMAT, CACHE_NAME } from '../../worker/cache';
+import { CACHE_FORMAT, CACHE_NAME } from '../../worker/cache-name';
 import { dayStart } from '../graph/filters';
 import { foldText } from '../graph/search';
 

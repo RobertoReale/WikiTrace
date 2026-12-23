@@ -27,19 +27,14 @@ import {
 } from '../core/topics';
 import type { Archive, TopicId } from '../core/types';
 import type { GraphBuild } from './build';
+import { CLUSTER_PREFIX, UNCONNECTED_PREFIX } from './cluster-id';
 import { GRAPH_PARAMS, type GraphParams } from './params';
 
 // ---------------------------------------------------------------------------------------------
 // What goes in and what comes out
 
-/**
- * What every cluster id starts with. Ids are override keys too, so they must never be a page key:
- * a page key starts with its site, and a node id is a page key or a Wikidata item.
- */
-export const CLUSTER_PREFIX = 'cluster:';
-
-/** What the id of a group of unconnected subjects starts with; its topic follows. */
-export const UNCONNECTED_PREFIX = `${CLUSTER_PREFIX}unconnected:`;
+// The ids' prefixes live in `cluster-id.ts`, so that pages can read them without Louvain.
+export { CLUSTER_PREFIX, UNCONNECTED_PREFIX };
 
 export interface Cluster {
   /**
