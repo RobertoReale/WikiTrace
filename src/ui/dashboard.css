@@ -1,5 +1,5 @@
 /*
- * The dashboard's shell, after v1's layout (dashboard/dashboard.css). Colours come only from the
+ * The dashboard's shell, after v1's layout (its dashboard stylesheet, in git history). Colours come only from the
  * tokens: text tokens (--text, --text2, --text3, --*-text) on surfaces (--bg0, --bg1, --bg2), and
  * --on-accent / --on-danger on filled buttons, the pairs whose contrast tests/unit/tokens.test.ts
  * checks.

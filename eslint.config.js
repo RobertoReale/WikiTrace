@@ -1,4 +1,4 @@
-// Lints src/, tests/ and scripts/ only: v1's files and the configs at the root are not covered.
+// Lints src/, tests/ and scripts/ only: the configs at the root are not covered.
 import { defineConfig, globalIgnores } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
