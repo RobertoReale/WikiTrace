@@ -17,7 +17,7 @@
 import { TOPICS, UNSORTED, type PageTopic } from '../../core/topics';
 import type { SiteId } from '../../core/types';
 import { EDGE_TYPES, type EdgeType, type GraphCounts, type GraphFilters } from '../../graph/build';
-import { CLUSTER_PREFIX } from '../../graph/clusters';
+import { CLUSTER_PREFIX } from '../../graph/cluster-id';
 import type { GraphView } from '../../worker/protocol';
 
 /** Every site a subject can be read on, in the order the interface shows them. */

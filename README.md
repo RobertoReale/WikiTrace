@@ -1,135 +1,166 @@
 # WikiTrace
 
-Track, archive and visualise every Wikipedia page you visit — as a force-directed graph clustered by category.
+Keeps every page you read on Wikipedia, Treccani and Il Post, for as long as you want, and draws
+them as a map of what you read about and how one thing led to another.
 
-**Version 1.4.0** — Chrome & Firefox (Manifest V3)
+**Version 2.0.0**, a browser extension for Chrome (Manifest V3). A Firefox build is made and
+linted too; it is checked by hand (`docs/firefox-check.md`).
 
-## Features
+## What it does
 
-- **Automatic tracking** of every Wikipedia page you visit (or on scroll-to-bottom / manual save)
-- **Permanent cumulative archive** stored locally in your browser (no account needed)
-- **Wikipedia categories** fetched automatically and used to cluster pages in the graph
-- **Graph view** — force-directed D3.js graph rendered on Canvas, with coloured clusters, navigation edges (A→B if you clicked through), chronological edges (for unlinked pages), pan/zoom, and PNG export
-- **List view** — sortable by title / date / category, filterable by category and free-text search
-- **Reading list** — save any page (Wikipedia or any website) for later, with a user-assigned category; filterable by category and domain
-- **Custom site tracking** — add any website to WikiTrace and track its pages alongside Wikipedia
-- **Revisit detection** — the toolbar icon changes and a badge appears when you revisit a previously saved page
-- **Per-page visit counter** — tracks how many times you've visited each saved page
-- **User categories** — override the auto-detected Wikipedia category on any page
-- **Batch URL import** — paste multiple Wikipedia URLs to add them at once
-- **Export / Import** — backup and restore your full archive as JSON
-- **Cross-device sync** via GitHub Gist — push/pull your archive between Chrome, Firefox and Firefox for Android
-- **Dark / light theme** — toggle from the popup
-
----
+- **Records what you read**, as you read it: every page of Wikipedia (any language), Treccani
+  and Il Post, and of any other site you add, with the page you came from. Nothing is recorded
+  in incognito windows, while tracking is paused, or on a site you paused.
+- **Keeps it for good.** The archive lives in your browser and outlives the 90 days Chrome keeps
+  its history. Chrome's history, a Google Takeout export and version 1's data can be imported
+  into it, and each import says what it added; importing the same thing twice adds nothing.
+- **Learns what each page is about.** It asks Wikipedia, Wikidata, Treccani and Il Post about
+  the pages you visited, and only those: the subject each page is about, its topic, its links
+  and tags. One switch turns this off. [PRIVACY.md](PRIVACY.md) lists every request.
+- **Draws a graph of subjects.** The Italian "Entropia", the English "Entropy" and Treccani's
+  "entropia" are one subject. Subjects are joined when you went from one to the other, when one
+  article links to the other, or when they share tags, and every line can say why it is there.
+- **Map, Explore, Focus, Trails, Library and Reading list** show the archive in different ways
+  (see [Reading the graph](#reading-the-graph)).
+- **Your word wins**: the topic you give a subject, the name you give a group and the pages you
+  remove stay that way through new lookups, rebuilds, imports and sync.
+- **Backup and sync.** One JSON file holds the whole archive. Sync keeps several browsers
+  together through a secret GitHub Gist, always encrypted with your passphrase.
 
 ## Installation
 
-### Chrome (unpacked extension)
-
-1. Open Chrome and go to `chrome://extensions`
-2. Enable **Developer mode** (top-right toggle)
-3. Click **Load unpacked**
-4. Select the `WikiTrace` folder (the one containing `manifest.json`)
-
-### Firefox (temporary add-on)
-
-1. Open Firefox and go to `about:debugging#/runtime/this-firefox`
-2. Click **Load Temporary Add-On…**
-3. Select `manifest.json` inside the `WikiTrace` folder
-
-> Pre-built zip packages for both browsers are in the `dist/` folder.
-
-The WikiTrace icon appears in the toolbar. Pin it for easy access.
-
----
-
-## Folder structure
+You need [Node.js](https://nodejs.org/) 24 (with npm) and Chrome. In this folder run:
 
 ```
-WikiTrace/
-├── manifest.json
-├── background.js          # Service worker — tracking, API queue, storage, sync
-├── content.js             # Injected into all pages — scroll detection & referrer
-├── popup/
-│   ├── popup.html
-│   └── popup.js           # Extension popup — current page status, stats, sync, settings
-├── dashboard/
-│   ├── dashboard.html
-│   ├── dashboard.js       # List view, reading list, graph view (Canvas/D3), sites panel
-│   └── dashboard.css
-├── icons/
-│   ├── icon16.png         # Normal state icons
-│   ├── icon48.png
-│   ├── icon128.png
-│   ├── icon_revisit16.png # Revisit state icons
-│   ├── icon_revisit48.png
-│   └── icon_revisit128.png
-├── lib/
-│   └── d3.min.js
-└── dist/
-    ├── wikitrace-chrome.zip
-    └── wikitrace-firefox.zip
+npm ci
+npm run preview
 ```
 
----
+`npm ci` installs the exact versions in `package-lock.json`. `npm run preview` builds the
+extension and copies it to `preview/chrome`. Then, in Chrome:
 
-## Save modes
+1. Open `chrome://extensions` and turn on **Developer mode** (top right).
+2. Click **Load unpacked** and choose the folder `preview/chrome`.
+3. Pin WikiTrace to the toolbar. A dashboard tab opens on **Import**.
 
-Switch mode from the popup at any time:
+Load `preview/chrome`, not `build/chrome`: the tests rewrite `build/` all the time, and only
+`npm run preview` writes `preview/`. To update, run `npm run preview` again and click the
+reload arrow on WikiTrace's card in `chrome://extensions`; the archive stays. The extension id
+is always `apokomdbmjofpghmkgeenkgcmffnfbgl`, whatever folder it is loaded from.
 
-| Mode | Behaviour |
-|------|-----------|
-| **Automatic** | Page saved as soon as it finishes loading |
-| **On scroll** | Page saved when you reach the bottom |
-| **Manual** | Page saved only when you click "Save to reading list" in the popup |
+The toolbar button opens a popup about the page in the current tab: whether it is recorded, its
+visits and topic, buttons to save it to the reading list, show it in the graph or pause
+recording, and **Open the dashboard**. After each navigation the button shows a tick for a
+first visit, and on a revisit the number of visits.
 
----
+## Moving from version 1
 
-## Reading list
+Version 1 (1.4.0) is the extension made of the files at the root of this folder
+(`manifest.json`, `background.js`, `dashboard/`, …). Version 2 does not read version 1's data
+by itself in Chrome: loaded from `preview/chrome`, it is a different extension, with its own
+id, and Chrome keeps each extension's data apart. So **export first, then install**:
 
-Any page — Wikipedia article, custom site, or generic URL — can be saved to the reading list with a user-chosen category. The reading list lives in the dashboard under its own tab and supports sorting by date, title, domain, and category, plus free-text search and domain/category filters.
+1. **Export.** In version 1's dashboard click **Export**. It saves `wikitrace-` and the date
+   (`wikitrace-2026-12-23.json`). Keep the file.
+2. **Install version 2** as above.
+3. **Import.** On version 2's **Import** tab, under **Data from WikiTrace 1**, choose that file.
+   The preview counts its pages and visits per site, its reading-list entries, the pages you gave
+   a category and its custom sites;
+   **Import the chosen sites** brings them in.
+4. **Check** the Library and the Reading list, then turn version 1 off in `chrome://extensions`
+   so that one extension records your reading. Version 1's data stays where it was, untouched.
 
----
+What comes in: each page as one visit at the time version 1 saved it, from the page it was
+opened from; version 1's visit counts, which have no dates (a subject's panel says "counted by
+version 1, without a date"); your categories, as topics when they name one ("Fisica", "Storia")
+and as text otherwise; the reading list with its categories; and the custom sites. Importing the
+file again adds nothing. Version 1's Gist is never touched.
 
-## Custom site tracking
+In Firefox, version 2 keeps version 1's add-on id, so it installs as an update of version 1 and
+imports version 1's data by itself, once, deleting nothing (`docs/firefox-check.md`, steps 1 and
+2; not yet checked by hand).
 
-You can track pages from any website, not just Wikipedia. From the dashboard **Sites** panel, add a domain (e.g. `example.com`). WikiTrace will then record every page you visit on that domain and show them in a separate list and graph alongside your Wikipedia history.
+## Chrome's history and Google Takeout
 
----
+On the **Import** tab, **Scan Chrome's history** reads the history Chrome still has (about 90
+days, and pages read on your phone when Chrome sync is on). A table shows, per site, the pages
+and visits found, their dates, and how many visits are new or already in the archive. Tick the
+sites and press **Import the chosen sites**; a progress bar and **Cancel** follow, then a report:
+added, already there, and skipped because you removed the page. A cancelled or interrupted
+import leaves a valid archive, and running it again completes it. Afterwards, the **Automatic
+top-up** imports what Chrome's history gained since the last time, at browser start and once a
+day; its switch is on the same tab.
 
-## Cross-device sync (GitHub Gist)
+For anything older, use Google Takeout. The **Import** tab lists the steps: on
+[takeout.google.com](https://takeout.google.com/) export only Chrome's History, unzip the file
+Google sends, and choose `Takeout/Chrome/History.json` (older exports call it
+`BrowserHistory.json`) under **Older history from Google Takeout**. The file is read on your
+computer, even if it is hundreds of megabytes, and the same preview and report follow. Takeout
+does not say which page a visit came from, so its visits have none.
 
-WikiTrace can sync your full archive across all devices — including Firefox and Firefox for Android — using a private GitHub Gist as a free, zero-server backend.
+## Reading the graph
 
-### Setup
+Each dot is a **subject**: the pages that share a Wikidata item, on any site and in any
+language, or one page that has none. Only articles are drawn. A subject's colour is its topic,
+one of eleven (Science & mathematics, History & war, Arts & literature, …), and its size grows
+with your visits. The lines are of four kinds:
 
-1. Go to **github.com/settings/tokens** → **Generate new token (classic)**
-2. Tick only the **`gist`** scope → generate and copy the token
-3. Open the WikiTrace popup → click **Sync** → paste the token → **Connect**
-4. Click **Push →** to create the Gist on your first device
+- **Trail**: you opened one from the other. When the origin was not recorded but you followed a
+  link within 30 minutes, the trail is inferred and says "probably".
+- **Link**: one article links to the other.
+- **About**: an Il Post article is tagged with the subject.
+- **Shared**: two subjects share uncommon tags.
 
-### Syncing a second device
+The views:
 
-1. Install WikiTrace on the new device
-2. Open the popup → **Sync** → paste the same token → **Connect**  
-   WikiTrace automatically finds your existing Gist
-3. Click **← Pull** to import your archive
+- **Map**, where the dashboard opens: one bubble per group of closely connected subjects, sized
+  by its subjects and named after its main ones. Rename a group with F2 or **Rename**; the name
+  stays. Open a bubble to explore that group.
+- **Explore**: the whole graph. Hover a subject to fade the rest; click it for its panel, with
+  its pages, visits, topic and every connection with its reason in a sentence, such as "You
+  opened it from *Entropia* twice" or "*Calore* and it link to each other". Click a connection to
+  go to the subject at its other end. Filter by site, topic (the legend), kind of line and
+  period; search by title, without worrying about accents. Choose a topic in the panel to
+  correct it; drag a subject to pin it. **Save as PNG** saves the picture.
+- **Focus**: one subject in the centre, its neighbours on a ring around it, and theirs on a ring
+  outside.
+- **Trails**: your reading sessions, newest first, each as the tree of where you went from where.
+- **Library**: every page, searchable and sortable; give pages a topic, remove them (with Undo),
+  or paste a list of addresses to add them.
+- **Reading list**: pages saved for later, from any site, marked read once you visit them.
 
-### Notes
+## Sync
 
-- The Gist is created **private** automatically
-- Merge strategy: union of all pages/entries, newer timestamp wins on conflict
-- Wikipedia pages, reading list, tracked sites and custom-site data are all synced
-- The token is stored locally only and never included in the synced Gist
+Sync keeps the archives of several browsers together through a secret Gist of your GitHub
+account. In **Settings**, under **Sync**, enter a GitHub token with only the `gist` scope (on
+GitHub: Settings, Developer settings, Personal access tokens) and a long passphrase, then press
+**Turn sync on**. Use the same passphrase in each browser. **Sync now** syncs at once; **Sync
+once a day** keeps it going.
 
----
+Each sync takes what the Gist holds, merges it into the archive the way an imported backup is
+merged, and writes the result back. The archive is compressed and encrypted with your passphrase
+(AES-GCM, with a key derived by PBKDF2-SHA-256) before it leaves the browser, so GitHub, and
+anyone with the Gist's address, sees only its size. The token and the passphrase stay in the
+browser: never in a backup, never synced, never logged. Nobody can recover a forgotten
+passphrase; **Start a new Gist…** sends this browser's archive to a new Gist under the passphrase
+saved here, and leaves the old one as it is.
 
-## Developing version 2
+**Backup** is in **Settings** too: **Download a backup** saves one JSON file with the whole
+archive and the settings, without the token or the passphrase; **Import a backup** merges one
+back. A reminder offers a backup when the last one is more than 30 days old. **Delete
+everything** empties the archive after you type a word, and offers a backup first.
 
-Version 2 is being rebuilt in this repository under `src/`, following `PLAN.md`; the files at
-the root described above are version 1 and stay untouched until v2 replaces them. It needs
-Node.js 24 and npm.
+## Privacy
+
+Everything stays in your browser. The only requests are the lookups of the pages you visited and,
+if you turn sync on, the encrypted archive to GitHub. There are no analytics. The details, and
+the permissions the extension asks for, are in [PRIVACY.md](PRIVACY.md).
+
+## Development
+
+Version 2 lives under `src/` and was built following `PLAN.md`, with `BRIEF.md` as its
+specification; the files at the root listed under [Moving from version 1](#moving-from-version-1)
+are version 1, kept until version 2 replaces them. Development needs Node.js 24 and npm.
 
 ```
 npm ci                              # install the exact versions in package-lock.json
@@ -146,11 +177,24 @@ npx playwright install chromium     # once: the browser the end-to-end tests dri
 | `npm run perf` | The graph's timing suite (`tests/e2e/performance.spec.ts`, BRIEF.md section 12), which `npm run e2e` leaves out; its numbers go into `docs/performance.md` |
 | `npm run preview` | Builds, then copies `build/chrome/` to `preview/chrome/` |
 
-To try version 2 in Chrome, run `npm run preview` and load the folder `preview/chrome` with
-**Load unpacked**. Load `preview/`, not `build/`: the tests rebuild `build/` all the time, and
-nothing but `npm run preview` writes `preview/`. The Chrome manifest carries a fixed public
-`key`, so the extension id is `apokomdbmjofpghmkgeenkgcmffnfbgl` whatever folder it is loaded
-from. Clicking the toolbar button opens the popup, which opens the dashboard.
+To try a change in the browser, use `npm run preview` as under [Installation](#installation).
+The Chrome manifest carries a fixed public `key`, so the extension id is the same whatever
+folder it is loaded from.
+
+`tests/e2e/journey.spec.ts` walks the whole way a new owner goes: installed, version 1's export
+and Chrome's history imported, the lookups finished, the Map and Explore drawn, a subject's
+panel asked why it is connected to another, a page removed, a backup downloaded; it ends by
+checking that every request went to a host PRIVACY.md lists and named only pages that were
+visited. Each invariant of PLAN.md section 2 has its tests; those that are rules about the code
+rather than behaviours are read from the source by `tests/unit/invariants.test.ts` (the
+dashboard, its chunks and the popup, bundled as the build does, hold none of the graph's work,
+neither `buildGraph`, `clusterGraph`, `startLayout`, `mapClusters` nor `focusOn`, nor the Louvain
+or ForceAtlas2 library, all of which the graph worker's bundle holds: a page imports a constant
+it needs from a module without them, such as `src/graph/cluster-id.ts` or
+`src/worker/cache-name.ts`; no markup
+written from a string in `src/`; only the harness starts a browser, Playwright's own Chromium
+on a temporary profile; every end-to-end spec runs on the bench; the fixtures' Wikidata ids lie
+beyond the real ones) and `tests/unit/network.test.ts` (only the listed files call `fetch`).
 
 The end-to-end tests never touch the network. `tests/e2e/harness.ts` starts a local HTTPS server
 with a certificate made at test time, and starts Chromium with every host name resolved to it
@@ -595,12 +639,3 @@ as it is; version 1's Gist is never touched. The bench plays GitHub
 (`tests/fixtures/sites/github.ts`), and no test calls it.
 
 Technical decisions are logged in `docs/decisions.md`.
-
----
-
-## Roadmap
-
-- [ ] Firefox add-on store release
-- [ ] Auto-sync on browser close / on a schedule
-- [ ] Selective sync (choose which categories or sites to include)
-- [ ] Self-hosting option (sync to your own server instead of GitHub Gist)

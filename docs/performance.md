@@ -212,3 +212,21 @@ read back from disk per second, and the processor at 36 to 56 % from other progr
 "Not reached": the `large` test of `npm run perf` stopped at its first step, on the longest task.
 With saved positions the median is 2.40 s against 1.88 to 2.03 s on 2026-12-21 with `early`, and
 one open of five took 2.99 s: on a busier machine that budget would fail too.
+
+## 2026-12-23, task 7.3
+
+`npm run perf` was run as the README writes it, on code task 7.3 did not change (it adds tests and
+documents only). It failed both tests on the same budget as before, the longest main-thread task;
+the machine was not measured.
+
+| Budget (BRIEF.md section 12) | `npm run perf` | Met |
+|---|---|---|
+| Something usable visible, no saved positions: 5 s, median of 5 | 3.00 s (2.70 to 3.58) | yes |
+| Longest main-thread task while opening, no saved positions: 500 ms | **0.53 to 0.73 s** on every open | **no** |
+| 20,000 subjects: caps hold | 10,000 of 20,000 subjects, 49,066 connections of 115,347 candidates | yes |
+| 20,000 subjects: visible | 4.99 s | |
+| 20,000 subjects: longest task while it lays out, 500 ms | **0.64 s** | **no** |
+| 20,000 subjects: median frame while panning, 33 ms | 6.9 ms over 149 frames that drew the graph | yes |
+
+Storing `large` took 9.9 s. The `large` test stopped at its first step, so saved positions, a whole
+layout's longest task, panning on `large` and the heap were not reached.
