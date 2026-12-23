@@ -318,7 +318,7 @@ export function TrailsView() {
   return (
     <section class="trails" aria-label="Trails" aria-busy={loading}>
       <p class="trails-intro muted">
-        Your reading, newest first, split where 30 minutes passed without a page. Each page hangs below the one it was opened from;
+        Your reading, newest first, split where 30 minutes passed without a page. Each page hangs below the one it was opened from;{' '}
         <span class="trail-mark">probably</span> marks a step WikiTrace inferred from the links of the page read just before.
       </p>
       {stale && (

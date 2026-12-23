@@ -6,7 +6,7 @@ import type { Settings } from '../../core/settings';
 import { WAKE_QUEUE } from '../../db/jobs';
 import { saveSettings } from '../../db/settings';
 import { archive } from '../archive';
-import { showToast } from '../toasts';
+import { showFailure } from '../toasts';
 
 /** What each lookup sends, to whom, and why: the only requests WikiTrace makes. */
 export const WHAT_IS_SENT: readonly { to: string; sends: string }[] = [
@@ -50,7 +50,7 @@ export function LookupsSection({ settings }: { settings: Settings }) {
                 if (lookups) chrome.runtime.sendMessage({ type: WAKE_QUEUE }).catch(() => undefined);
               })
               .catch((error: unknown) => {
-                showToast(`Changing online lookups did not work: ${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
+                showFailure('Online lookups could not be changed', error);
               });
           }}
         />{' '}

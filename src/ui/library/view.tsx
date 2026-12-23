@@ -25,7 +25,7 @@ import { exploreHash } from '../graph/address';
 import { SITE_IDS, TOPIC_IDS } from '../graph/filters';
 import { setSubjectTopic } from '../graph/subject';
 import { hrefOf } from '../router';
-import { dismissToast, showToast } from '../toasts';
+import { dismissToast, showFailure, showToast } from '../toasts';
 import { addList, type AddReport } from './add';
 import { removePages, undoRemovals } from './remove';
 import {
@@ -95,6 +95,7 @@ function FilterBar({ filters, onChange, others }: { filters: LibraryFilters; onC
         aria-label="Search pages"
         aria-keyshortcuts="/"
         placeholder="Search titles, descriptions and tags  ( / )"
+        spellcheck={false}
         value={filters.query}
         onInput={(event) => { set({ query: event.currentTarget.value }); }}
       />
@@ -159,7 +160,7 @@ function Actions({
     onTopic(choice === 'auto' ? undefined : (choice as TopicId))
       .then(() => { setChoice(''); })
       .catch((error: unknown) => {
-        showToast(`The topic could not be saved: ${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
+        showFailure('The topic could not be saved', error);
       })
       .finally(() => { setSaving(false); });
   };
@@ -230,7 +231,7 @@ function AddPages({ open = false }: { open?: boolean }) {
       <form onSubmit={submit}>
         <label class="library-add-field">
           <span>Addresses of Wikipedia, Treccani or Il Post pages, one per line</span>
-          <textarea rows={4} value={text} disabled={busy} onInput={(event) => { setText(event.currentTarget.value); }} />
+          <textarea rows={4} spellcheck={false} value={text} disabled={busy} onInput={(event) => { setText(event.currentTarget.value); }} />
         </label>
         <button type="submit" class="btn-primary" disabled={busy || text.trim() === ''}>
           Add
@@ -558,7 +559,7 @@ export function LibraryView() {
       });
       showToast(`${plural(last.removals.length, 'page is', 'pages are')} back.`);
     } catch (error) {
-      showToast(`The pages could not be put back: ${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
+      showFailure('The pages could not be put back', error, 'Add them again by address, below the list.');
     }
   };
 
@@ -586,7 +587,7 @@ export function LibraryView() {
         lastRemoval.current = { removals, toast, timer };
       } catch (error) {
         setHidden((current) => new Set([...current].filter((key) => !keys.includes(key))));
-        showToast(`The pages could not be removed: ${error instanceof Error ? error.message : String(error)}`, { kind: 'error' });
+        showFailure('The pages could not be removed', error);
       }
     })();
   };

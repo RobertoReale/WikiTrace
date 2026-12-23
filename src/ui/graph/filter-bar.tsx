@@ -175,6 +175,7 @@ function SearchBox({ view, shown, onFind }: SearchBoxProps) {
         type="search"
         aria-label="Find a subject"
         placeholder="Find a subject"
+        spellcheck={false}
         value={query}
         onInput={(event) => {
           setQuery(event.currentTarget.value);

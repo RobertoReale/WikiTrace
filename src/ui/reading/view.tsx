@@ -13,7 +13,7 @@ import { markRead, markUnread, removeFromReading, restoreReading, setReadingCate
 import { archive, useArchive } from '../archive';
 import { EmptyState } from '../empty';
 import { hrefOf } from '../router';
-import { dismissToast, showToast } from '../toasts';
+import { dismissToast, showFailure, showToast } from '../toasts';
 import { filterItems, narrows, NO_FILTERS, sortItems, SORTS, valuesOf, type ReadFilter, type ReadingFilters, type ReadingItem, type ReadingSort } from './list';
 import { loadReading, READING_STORES } from './load';
 
@@ -33,10 +33,6 @@ function Day({ at }: { at: number }) {
   return <time dateTime={new Date(at).toISOString()}>{DAY.format(at)}</time>;
 }
 
-function failure(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
-
 function FilterBar({ items, filters, sort, onFilters, onSort }: {
   items: readonly ReadingItem[];
   filters: ReadingFilters;
@@ -54,6 +50,7 @@ function FilterBar({ items, filters, sort, onFilters, onSort }: {
         class="library-search"
         aria-label="Search the reading list"
         placeholder="Search titles, categories and sites"
+        spellcheck={false}
         value={filters.query}
         onInput={(event) => { set({ query: event.currentTarget.value }); }}
       />
@@ -115,7 +112,7 @@ function Category({ item }: { item: ReadingItem }) {
     if (value.trim() === item.category) return;
     void archive()
       .then((db) => setReadingCategory(db, item.key, value))
-      .catch((error: unknown) => { showToast(`The category could not be saved: ${failure(error)}`, { kind: 'error' }); });
+      .catch((error: unknown) => { showFailure('The category could not be saved', error); });
   };
   return (
     <input
@@ -124,6 +121,7 @@ function Category({ item }: { item: ReadingItem }) {
       list="reading-categories"
       aria-label={`Category of ${item.title}`}
       placeholder="No category"
+      spellcheck={false}
       value={text ?? item.category}
       onInput={(event) => { setText(event.currentTarget.value); }}
       onChange={(event) => { save(event.currentTarget.value); }}
@@ -135,7 +133,7 @@ function Item({ item, onRemove }: { item: ReadingItem; onRemove: (item: ReadingI
   const mark = (read: boolean): void => {
     void archive()
       .then((db) => (read ? markRead(db, item.key) : markUnread(db, item.key)))
-      .catch((error: unknown) => { showToast(`That did not work: ${failure(error)}`, { kind: 'error' }); });
+      .catch((error: unknown) => { showFailure(`“${item.title}” could not be marked ${read ? 'read' : 'unread'}`, error); });
   };
   return (
     <li class={`reading-item${item.read === null ? '' : ' is-read'}`} data-key={item.key}>
@@ -205,7 +203,7 @@ export function ReadingView() {
       unhide(entries.map((entry) => entry.key));
       showToast(entries.length === 1 ? 'It is back in your reading list.' : `${plural(entries.length, 'page is', 'pages are')} back in your reading list.`);
     } catch (error) {
-      showToast(`The reading list could not be put back: ${failure(error)}`, { kind: 'error' });
+      showFailure('The reading list could not be put back', error, 'Save the page again from the popup on it.');
     }
   };
 
@@ -222,7 +220,7 @@ export function ReadingView() {
         lastRemoval.current = { entries, toast };
       } catch (error) {
         unhide([item.key]);
-        showToast(`It could not be removed: ${failure(error)}`, { kind: 'error' });
+        showFailure(`“${item.title}” could not be removed from your reading list`, error);
       }
     })();
   };

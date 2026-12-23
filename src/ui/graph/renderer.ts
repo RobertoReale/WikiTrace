@@ -59,6 +59,12 @@ const CAMERA_MS = 250;
 /** Moving to a subject zooms in at least this far (sigma's ratio), so that its neighbours can be read. */
 const FOCUS_RATIO = 0.35;
 const FOCUS_MS = 400;
+
+/** How long a camera move glides: not at all when the system asks for less motion (PLAN.md task 7.1). */
+function glide(ms: number): number {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : ms;
+}
+
 /** The room around the subjects `fitShown` frames, as a factor of their extent. */
 const FIT_ROOM = 1.3;
 /** The least extent `fitShown` frames, so that a cluster of a few subjects close together is not blown up. */
@@ -638,7 +644,7 @@ export class GraphRenderer {
       const data = this.sigma.getNodeDisplayData(id);
       if (!data) return;
       const camera = this.sigma.getCamera();
-      void camera.animate({ x: data.x, y: data.y, ratio: Math.min(camera.ratio, FOCUS_RATIO) }, { duration: FOCUS_MS });
+      void camera.animate({ x: data.x, y: data.y, ratio: Math.min(camera.ratio, FOCUS_RATIO) }, { duration: glide(FOCUS_MS) });
     });
   }
 
@@ -777,20 +783,20 @@ export class GraphRenderer {
     }
     // Display positions are in the camera's space, where the whole graph spans 1 at ratio 1.
     const ratio = Math.min(1, Math.max(right - left, bottom - top, FIT_LEAST) * FIT_ROOM);
-    void this.sigma.getCamera().animate({ x: (left + right) / 2, y: (top + bottom) / 2, ratio }, { duration: FOCUS_MS });
+    void this.sigma.getCamera().animate({ x: (left + right) / 2, y: (top + bottom) / 2, ratio }, { duration: glide(FOCUS_MS) });
   }
 
   /** Shows the whole graph. */
   fit(): void {
-    if (!this.killed) void this.sigma.getCamera().reset({ duration: CAMERA_MS });
+    if (!this.killed) void this.sigma.getCamera().reset({ duration: glide(CAMERA_MS) });
   }
 
   zoomIn(): void {
-    if (!this.killed) void this.sigma.getCamera().zoomIn({ factor: ZOOM_FACTOR, duration: CAMERA_MS });
+    if (!this.killed) void this.sigma.getCamera().zoomIn({ factor: ZOOM_FACTOR, duration: glide(CAMERA_MS) });
   }
 
   zoomOut(): void {
-    if (!this.killed) void this.sigma.getCamera().zoomOut({ factor: ZOOM_FACTOR, duration: CAMERA_MS });
+    if (!this.killed) void this.sigma.getCamera().zoomOut({ factor: ZOOM_FACTOR, duration: glide(CAMERA_MS) });
   }
 
   /** Frees everything: the WebGL context, the canvases, the listeners. The renderer cannot be used again. */

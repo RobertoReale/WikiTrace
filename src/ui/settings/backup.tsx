@@ -9,7 +9,7 @@ import { read, type ArchiveDb } from '../../db/index';
 import { archive, useArchive } from '../archive';
 import { saveFile } from '../download';
 import { chooseTheme, themeChoice } from '../theme';
-import { showToast } from '../toasts';
+import { showFailure, showToast } from '../toasts';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -91,7 +91,7 @@ export function BackupSection() {
           class="btn-primary"
           onClick={() => {
             downloadBackup().catch((error: unknown) => {
-              showToast(`The backup could not be made: ${message(error)}`, { kind: 'error' });
+              showFailure('The backup could not be made', error);
             });
           }}
         >
@@ -149,7 +149,7 @@ export function BackupReminder() {
         class="btn-primary"
         onClick={() => {
           downloadBackup().catch((error: unknown) => {
-            showToast(`The backup could not be made: ${message(error)}`, { kind: 'error' });
+            showFailure('The backup could not be made', error);
           });
         }}
       >
@@ -162,7 +162,7 @@ export function BackupReminder() {
           void archive()
             .then((db) => snoozeReminder(db))
             .catch((error: unknown) => {
-              showToast(`The reminder could not be put off: ${message(error)}`, { kind: 'error' });
+              showFailure('The reminder could not be put off', error);
             });
         }}
       >

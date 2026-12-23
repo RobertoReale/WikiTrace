@@ -271,6 +271,16 @@ counts of pages and visits per site work that way. Colours are design tokens, CS
 the light and the dark theme in `src/ui/tokens.css`, whose text contrast a unit test checks;
 the theme follows the system unless the owner picks one in the header.
 
+Every view works from the keyboard and at any width (PLAN.md task 7.1). `tests/e2e/look.spec.ts`
+opens each view and the popup, empty and with an archive, at 1440, 1024 and 400 px in both
+themes, and fails on a page that scrolls sideways, a control without a name, or a Tab stop whose
+focus cannot be seen: off screen, covered, or drawn no differently from the unfocused control.
+Set `LOOK_SHOTS` to a folder to keep its screenshots. With `prefers-reduced-motion` nothing
+moves: no transition, and the graph's camera jumps instead of gliding. The eleven topics'
+colours are at least 0.1 apart in OKLab in each theme (a unit test checks it), and a colour is
+never the only sign of a topic: the legend, the panel and the Library name it. Errors say what
+failed, why, and what to do next (`showFailure` in `src/ui/toasts.tsx`).
+
 The Import tab (`src/ui/import/`) puts Chrome's history, Takeout and v1 imports in the owner's
 hands, with short instructions for making the Takeout export. A scan, or a Takeout file read, shows
 a table per site: pages, visits, first and last visit, new visits and those already known.
